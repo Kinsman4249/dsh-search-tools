@@ -1,0 +1,1 @@
+{"version":3,"file":"ActivationHint.d.ts","sourceRoot":"","sources":["../../../src/client/ActivationHint.tsx"],"names":[],"mappings":"AAAA,wEAAwE;AAExE,OAAO,KAAK,EAAE,WAAW,EAAE,YAAY,EAAE,MAAM,kCAAkC,CAAA;AAGjF,KAAK,mBAAmB,GAAG,YAAY,CAAC,2BAA2B,CAAC,GAAG,WAAW,CAAC,kBAAkB,CAAC,CAAA;AAEtG,wBAAgB,cAAc,CAAC,EAAE,CAAC,EAAE,SAAS,EAAE,EAAE,mBAAmB,GAAG,KAAK,CAAC,YAAY,CAUxF"}
