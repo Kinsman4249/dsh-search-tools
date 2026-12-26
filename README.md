@@ -934,3 +934,17 @@ npm publish --access public
 ---
 
 如果这个插件对你有帮助，欢迎在 GitHub 提 issue 或 discussion。安全问题请不要公开贴 token、实例密码或完整配置。
+
+## Local pinned copy
+
+This repo is the Kinsman4249 pinned copy of npm package
+`dsh-search-tools@0.1.11`. The pristine package commit is tagged
+`upstream/0.1.11`.
+
+Install it as a local DSH bundle:
+
+```bash
+dsh plugin --profile <profile> add ~/github/dsh-search-tools
+```
+
+Refresh only when a DSH update causes an incompatibility; see `UPSTREAM.md`.

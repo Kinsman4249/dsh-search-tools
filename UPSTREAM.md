@@ -1,0 +1,23 @@
+# Upstream
+
+- Package: `dsh-search-tools`
+- Pinned version: `0.1.11`
+- Upstream source: https://github.com/ThzxxArt/dsh-search-tools
+- Baseline tag: `upstream/0.1.11`
+- Pristine tarball: `dsh-search-tools-0.1.11.tgz`
+- npm shasum: `12199c685f487b05a5fdbc3cff16d9a72fc5ea1f`
+- npm integrity:
+  `sha512-LdIQtqYAgAQmz[...]7Pd65OX1dgWKA==`
+- Local changes: none yet.
+
+Refresh only when a DSH update causes an incompatibility:
+
+1. Download the new package with `npm pack dsh-search-tools@<version>`.
+2. Extract it and replace package files while keeping `AGENTS.md`,
+   `UPSTREAM.md`, `patches/`, and `scripts/`.
+3. Commit the new baseline and tag it `upstream/<version>`.
+4. Reapply `patches/*.patch` (none yet).
+5. Run `pnpm install`; follow upstream build/test steps when source changes.
+6. Update compatibility fields and `UPSTREAM.md`, then commit/push.
+
+Retain upstream `LICENSE` and attribution.
