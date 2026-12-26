@@ -696,3 +696,8 @@
   by accessible name as well as by mouse.
 - Recognize a scoped package name (`@scope/dsh-search-tools`) in the Plugins-page
   takeover warning instead of requiring the unscoped name verbatim.
+
+## Local pinned copy
+
+- 2026-12-25: Created the Kinsman4249 pinned copy of npm package
+  `dsh-search-tools@0.1.11`; baseline tag `upstream/0.1.11`. No local changes yet.
