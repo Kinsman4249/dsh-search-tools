@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-27
+
+### Changed
+
+- Added upstream attribution link to README.md naming ThzxxArt/dsh-search-tools and npm package dsh-search-tools@0.1.11.
+
 ## [0.3.1] - 2026-12-27
 
 ### Changed
