@@ -1,5 +1,5 @@
 {
-  "name": "dsh-search-tools",
+  "name": "@Kinsman4249/dsh-search-tools",
   "version": "0.1.11",
   "description": "Adapter-first web search and page fetching for DeepSeek Harness: SearXNG, local DuckDuckGo+Bing+Brave+360 direct search, Readability HTTP, local Wire HTTP with PDF, and optional Jina Reader, configured in the Web UI.",
   "keywords": [
@@ -15,14 +15,15 @@
   ],
   "type": "module",
   "license": "MIT",
+  "icon": "./icon.svg",
   "author": "ThzxxArt",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ThzxxArt/dsh-search-tools.git"
+    "url": "git+https://github.com/Kinsman4249/dsh-search-tools.git"
   },
-  "homepage": "https://github.com/ThzxxArt/dsh-search-tools#readme",
+  "homepage": "https://github.com/Kinsman4249/dsh-search-tools#readme",
   "bugs": {
-    "url": "https://github.com/ThzxxArt/dsh-search-tools/issues"
+    "url": "https://github.com/Kinsman4249/dsh-search-tools/issues"
   },
   "main": "./lib/index.js",
   "types": "./lib/types/index.d.ts",
@@ -45,7 +46,6 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "README.en.md",
     "CHANGELOG.md",
     "SECURITY.md",
     "LICENSE",

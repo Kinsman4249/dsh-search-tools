@@ -1,6 +1,6 @@
 # AGENTS.md
 
-dsh-search-tools is a pinned copy of npm package dsh-search-tools@0.1.11.
+dsh-search-tools is a pinned copy of upstream npm package dsh-search-tools@0.1.11; the local package name is `@Kinsman4249/dsh-search-tools`.
 Upstream source repo: https://github.com/ThzxxArt/dsh-search-tools.
 Baseline tag: upstream/0.1.11.
 

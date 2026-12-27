@@ -1,6 +1,6 @@
 # Upstream
 
-- Package: `dsh-search-tools`
+- Package: `dsh-search-tools` (upstream); local package: `@Kinsman4249/dsh-search-tools`
 - Pinned version: `0.1.11`
 - Upstream source: https://github.com/ThzxxArt/dsh-search-tools
 - Baseline tag: `upstream/0.1.11`
