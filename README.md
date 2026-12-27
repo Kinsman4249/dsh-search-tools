@@ -18,6 +18,10 @@ Search Tools gives [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-ha
 - Existing icon.svg wired through package.json icon metadata and exports.
 - Release history and tags are in [CHANGELOG.md](CHANGELOG.md); upstream pin stays 0.1.11.
 
+## Pinning for cybersecurity
+
+This repo pins upstream npm package `dsh-search-tools@0.1.11` for cybersecurity reasons. The automated tooling chain checks downloaded upstream code to prevent upstream attacks, and the local repo keeps the reviewed version fixed. Current main adds the DSH 0.4 compatibility patch and engines range listed above.
+
 ## DSH compatibility
 
 Tested DeepSeek Harness versions and the release/branch to use for each:
