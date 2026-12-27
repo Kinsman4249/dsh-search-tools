@@ -24,7 +24,7 @@ Tested DeepSeek Harness versions and the release/branch to use for each:
 
 | DSH version | Release/branch to use | Verification notes |
 |---|---|---|
-| `0.4.0-rc.1` | `main`, release `v0.3.0` (package `0.1.11`) | Verified against 0.4.0-rc.1; live search/fetch passed |
+| `0.4.0-rc.1` | `main`, release `v0.3.1` (package `0.1.11`) | Verified against 0.4.0-rc.1; live search/fetch passed |
 | `0.3.0-rc.4` / `rc.5` | `linux-0.3` branch, pristine package `0.1.11` (`upstream/0.1.11`) | Legacy Linux web pin for DSH 0.3 |
 
 ---
