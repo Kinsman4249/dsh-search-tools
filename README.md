@@ -152,18 +152,39 @@ DSH itself is preview software and its interfaces can change. Current `main` tar
 1. Open the DSH Web GUI.
 2. Go to **Plugins**.
 3. Click **Add plugin**.
-4. Enter the package name:
+4. Enter the package name or choose Git repository:
 
    ```text
    @Kinsman4249/dsh-search-tools
    ```
+
+   For Git repository install, paste `https://github.com/Kinsman4249/dsh-search-tools.git`.
 
 5. Enable the bundle after installation.
 6. Open **Settings -> Search Tools**.
 
 If the settings section appears, both the host and browser halves loaded.
 
-### Option 2: CLI
+### Option 2: CLI from GitHub (no clone needed)
+
+```sh
+dsh plugin --profile <profile> add git+https://github.com/Kinsman4249/dsh-search-tools.git
+```
+
+Replace `<profile>` with the target profile, then start it:
+
+```sh
+dsh --profile <profile>
+```
+
+### Option 3: CLI from a local clone
+
+```sh
+git clone https://github.com/Kinsman4249/dsh-search-tools.git <path-to-repo>
+dsh plugin --profile <profile> add <path-to-repo>
+```
+
+### Option 4: Published npm package
 
 ```sh
 dsh plugin --profile <profile> add @Kinsman4249/dsh-search-tools
@@ -175,7 +196,7 @@ Replace `<profile>` with the target profile, then start it:
 dsh --profile <profile>
 ```
 
-### Option 3: Offline tarball
+### Option 5: Offline tarball
 
 Download the latest available `Kinsman4249-dsh-search-tools-<version>.tgz` from [GitHub Releases](https://github.com/Kinsman4249/dsh-search-tools/releases), then:
 
@@ -191,7 +212,7 @@ DSH plugins do **not** auto-update. To upgrade:
 
 1. Turn off search/fetch takeover under **Settings -> Search Tools -> Overview** if it is enabled.
 2. Remove the old version on the **Plugins** page.
-3. Add `@Kinsman4249/dsh-search-tools` again, or install the new tarball.
+3. Add the updated package again: published package, Git URL, local path, or new tarball.
 4. Re-enable it and check that configuration survived (it lives in the profile's YAML patch and normally survives a reinstall).
 5. Re-run the search and fetch tests.
 
