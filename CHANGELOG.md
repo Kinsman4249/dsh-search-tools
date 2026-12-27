@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Widened `engines.dsh` and DSH peer ranges to include `^0.4.0-rc.1`.
+- Migrated the client inject key `remote.credentials` to `remote:credentials`
+  for DSH 0.4's associated-service colon syntax; the
+  `ctx.remote.credentials` property access stays dotted.
+- Recorded the client key migration in
+  `patches/remote-credentials-colon.patch` for future npm refreshes.
+
 ## 0.1.11 — 2026-12-14
 
 ### Changed

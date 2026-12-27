@@ -8,7 +8,10 @@
 - npm shasum: `12199c685f487b05a5fdbc3cff16d9a72fc5ea1f`
 - npm integrity:
   `sha512-LdIQtqYAgAQmz[...]7Pd65OX1dgWKA==`
-- Local changes: none yet.
+- Local changes: DSH `engines.dsh` and peer ranges widened for 0.4.0-rc.1;
+  client inject key `remote.credentials` migrated to `remote:credentials`
+  (`patches/remote-credentials-colon.patch`). The `ctx.remote.credentials`
+  property access stays dotted.
 
 Refresh only when a DSH update causes an incompatibility:
 
@@ -16,7 +19,7 @@ Refresh only when a DSH update causes an incompatibility:
 2. Extract it and replace package files while keeping `AGENTS.md`,
    `UPSTREAM.md`, `patches/`, and `scripts/`.
 3. Commit the new baseline and tag it `upstream/<version>`.
-4. Reapply `patches/*.patch` (none yet).
+4. Reapply `patches/*.patch` (`remote-credentials-colon.patch`).
 5. Run `pnpm install`; follow upstream build/test steps when source changes.
 6. Update compatibility fields and `UPSTREAM.md`, then commit/push.
 

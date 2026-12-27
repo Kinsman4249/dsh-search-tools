@@ -16,7 +16,7 @@ Install into DSH:
 
 Do not auto-update from npm. Refresh only when a DSH update causes an incompatibility:
   scripts/refresh-npm.sh <new-version>
-  reapply patches/*.patch (none yet)
+  reapply patches/*.patch
   pnpm install
   pnpm build / pnpm test when source changes
   update compatibility fields
@@ -35,4 +35,7 @@ Boundaries:
 - Keep LICENSE and upstream attribution.
 - The npm tarball carries built `lib/`; upstream source/build configs are not
   in the tarball. Fetch upstream when a source change needs a build.
-- Local changes: none yet.
+- Local changes: DSH compatibility ranges widened for 0.4.0-rc.1; client inject
+  key `remote.credentials` migrated to `remote:credentials` in
+  `patches/remote-credentials-colon.patch`. DSH 0.4 still silently normalizes
+  dotted associated keys, but the compatibility layer is temporary.
