@@ -8,10 +8,13 @@
 - npm shasum: `12199c685f487b05a5fdbc3cff16d9a72fc5ea1f`
 - npm integrity:
   `sha512-LdIQtqYAgAQmz[...]7Pd65OX1dgWKA==`
-- Local changes: DSH `engines.dsh` and peer ranges widened for 0.4.0-rc.1;
-  client inject key `remote.credentials` migrated to `remote:credentials`
-  (`patches/remote-credentials-colon.patch`). The `ctx.remote.credentials`
-  property access stays dotted.
+- Local changes: current `main` declares `engines.dsh` and DSH peer ranges for
+  `^0.4.0-rc.1` only; client inject key `remote.credentials` migrated to
+  `remote:credentials` (`patches/remote-credentials-colon.patch`). The
+  `ctx.remote.credentials` property access stays dotted.
+- Legacy branch `linux-0.3` holds pristine `0.1.11` (tag `upstream/0.1.11`)
+  with the old dot key and old ranges for Linux web on DSH
+  0.3.0-rc.4/rc.5.
 
 Refresh only when a DSH update causes an incompatibility:
 

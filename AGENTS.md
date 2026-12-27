@@ -35,7 +35,10 @@ Boundaries:
 - Keep LICENSE and upstream attribution.
 - The npm tarball carries built `lib/`; upstream source/build configs are not
   in the tarball. Fetch upstream when a source change needs a build.
-- Local changes: DSH compatibility ranges widened for 0.4.0-rc.1; client inject
-  key `remote.credentials` migrated to `remote:credentials` in
-  `patches/remote-credentials-colon.patch`. DSH 0.4 still silently normalizes
-  dotted associated keys, but the compatibility layer is temporary.
+- Current `main` targets DSH 0.4.0-rc.1: `engines.dsh` and DSH peer ranges are
+  `^0.4.0-rc.1` only; client inject key `remote.credentials` migrated to
+  `remote:credentials` in `patches/remote-credentials-colon.patch`. DSH 0.4
+  still silently normalizes dotted associated keys, but the compatibility layer
+  is temporary.
+- Legacy branch `linux-0.3` holds pristine `0.1.11` (tag `upstream/0.1.11`) for
+  Linux web on DSH 0.3.0-rc.4/rc.5.

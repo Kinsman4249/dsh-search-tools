@@ -4,7 +4,9 @@
 
 ### Changed
 
-- Widened `engines.dsh` and DSH peer ranges to include `^0.4.0-rc.1`.
+- Current `main` declares `engines.dsh` and DSH peer ranges for `^0.4.0-rc.1`
+  only; legacy branch `linux-0.3` preserves pristine `0.1.11` for Linux web on
+  DSH 0.3.0-rc.4/rc.5.
 - Migrated the client inject key `remote.credentials` to `remote:credentials`
   for DSH 0.4's associated-service colon syntax; the
   `ctx.remote.credentials` property access stays dotted.
