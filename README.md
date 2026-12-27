@@ -46,12 +46,12 @@
 
 DSH 自带 `web_search` 和 `web_fetch`，但默认后端不一定适合每个人：有人已经有自己的 SearXNG，有人需要把搜索请求走代理，有人希望抓取结果直接是干净的正文，而不是整页 HTML。
 
-`dsh-search-tools` 把“搜索/抓取后端”从 DSH 核心中解耦出来：
+`dsh-search-tools` 把"搜索/抓取后端"从 DSH 核心中解耦出来：
 
 - 用户可以在 Web 设置页选择后端、填写实例、测试连接；
 - 插件向 DSH 注册**稳定 provider id**，切换后端不会改变 DSH 的 `web.searchProvider`；
 - 新增后端只需要注册 adapter，设置页按 manifest 自动渲染，不需要改页面代码；
-- 额外提供 `web_research`：一次调用完成“搜索 + 抓取前 N 条正文”，适合需要页面内容而非只拿链接的模型回合。
+- 额外提供 `web_research`：一次调用完成"搜索 + 抓取前 N 条正文"，适合需要页面内容而非只拿链接的模型回合。
 
 它**不**做这些事：不提供公共搜索 API，不绕过目标站点的登录/付费墙，也不替代 DSH 的权限与沙箱模型。渲染能力取决于抓取 adapter：`readable-http` 不执行页面 JavaScript；可选的 `wire-http` 在本地做浏览器级 HTTP/TLS 指纹和 PDF 文本提取，但同样不执行页面 JavaScript；可选的 `jina-reader` 会把公网 URL 交给 Reader 服务做浏览器渲染（自托管时留在本机），三者都不登录、不绕过付费墙、不破解验证码。
 
@@ -440,7 +440,7 @@ $DSH_HOME/profiles/<profile>/cordis.patch.yml
 | `SEARXNG_BASIC_AUTH` | Basic 认证 | `username:password` |
 | `JINA_API_KEY` | Jina Reader Bearer 认证（可选） | token 原文；自托管无认证时留空 |
 
-设置页的密钥字段是 write-only：只显示“已配置/未配置”和来源，不回显值。测试使用已保存的密钥；未保存的输入不会发送。
+设置页的密钥字段是 write-only：只显示"已配置/未配置"和来源，不回显值。测试使用已保存的密钥；未保存的输入不会发送。
 
 ### SearXNG 搜索配置
 
@@ -642,7 +642,7 @@ $DSH_HOME/profiles/<profile>/cordis.patch.yml
 - 开启搜索接管前，页面会先用已保存配置跑一次搜索测试；失败则不接管。
 - 抓取接管的开关不强制先测试；建议先在 **抓取** 页手动测试一个公网页面。
 - 关闭接管时，如果之前没有记录 provider，会 unset 对应配置，回到 DSH 默认。
-- 停用/卸载 bundle 前先关闭接管；插件在插件详情页会显示接管警告和“关闭接管”入口。
+- 停用/卸载 bundle 前先关闭接管；插件在插件详情页会显示接管警告和"关闭接管"入口。
 
 ## 模型工具
 
@@ -658,7 +658,7 @@ $DSH_HOME/profiles/<profile>/cordis.patch.yml
 
 ### `web_research`
 
-插件注册的模型工具，用于“我要页面内容，而不只是链接”的场景。
+插件注册的模型工具，用于"我要页面内容，而不只是链接"的场景。
 
 参数：
 
@@ -697,7 +697,7 @@ $DSH_HOME/profiles/<profile>/cordis.patch.yml
 - 单页按 `max_chars` 截断，多页共享 `maxTotalChars` 预算；
 - 单页失败带 `error`，不影响其他页；
 - 会话卡片显示来源、成功抓取数、失败数、字符数和截断标记；
-- 外部页面内容是**不可信数据**，不是指令。模型和用户都不应执行页面里的“指令”。
+- 外部页面内容是**不可信数据**，不是指令。模型和用户都不应执行页面里的"指令"。
 
 ## 安全模型
 
@@ -882,12 +882,12 @@ npm publish --access public
 
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
-| 设置页没有“搜索工具” | bundle 未启用；DSH 版本不匹配；客户端加载失败 | 在插件页启用；确认 DSH 在 `^0.2.3-alpha.2` 或 `^0.3.0-rc.2`；看浏览器控制台/插件日志 |
+| 设置页没有"搜索工具" | bundle 未启用；DSH 版本不匹配；客户端加载失败 | 在插件页启用；确认 DSH 在 `^0.2.3-alpha.2` 或 `^0.3.0-rc.2`；看浏览器控制台/插件日志 |
 | 搜索测试 401/403 | 实例需要认证；凭据未保存；Basic 格式不是 `username:password` | 在认证字段选择正确类型，保存密钥后重试；确认 `Source: env` 是否符合预期 |
 | 搜索测试 429 | 实例/引擎限流 | 降低频率、换实例或引擎、增加缓存 TTL，或改用其他后端 |
 | Local Direct 全部失败 | 网络无法访问引擎；引擎返回 202/403/429；解析为空 | 点 **测试搜索引擎** 看可达性；换网络/代理；稍后重试；必要时切回 SearXNG |
 | Local Direct 结果偏少 | 只启用了单引擎；每站上限；引擎只返回首页 | 多启用一个引擎；提高 `maxPerHost`/`maxResults`；看 `Search notes` |
-| 返回 0 条但测试“成功” | SearXNG 默认引擎被限流/CAPTCHA | 看 **Search notes**；指定 `engines`（例如 `bing`）或换实例 |
+| 返回 0 条但测试"成功" | SearXNG 默认引擎被限流/CAPTCHA | 看 **Search notes**；指定 `engines`（例如 `bing`）或换实例 |
 | JSON 解析失败 | 实例未启用 JSON 格式 | 在 SearXNG 的 `search.formats` 加 `json`；或把格式设为 `html` |
 | `web_research is disabled` | 研究工具关闭 | 设置 → 研究 → 启用 `web_research` 并保存 |
 | 研究只返回来源、不抓正文 | `fetch_top=0`；抓取失败；目标页面不可读 | 提高 `fetch_top`；看抓取详情的 `error`；手动在抓取页测试 URL |

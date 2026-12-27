@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [Unreleased]
+
+## [0.1.12] - 2026-12-27
 
 ### Changed
 
@@ -15,7 +17,7 @@
 - Verified on DSH 0.4.0-rc.1: `lib/index.js` and `lib/client.js` syntax checks
   pass; live `web_search` and `web_fetch` operations work on the desktop profile.
 
-## 0.1.11 — 2026-12-14
+## [0.1.11] - 2026-12-14
 
 ### Changed
 
@@ -51,7 +53,7 @@
 - Real-browser smoke tests passed on DSH 0.3.0-rc.2 and 0.2.3-alpha.2; both
   loaded Settings → Search Tools and reported `0.1.11` without console errors.
 
-## 0.1.10 — 2026-11-19
+## [0.1.10] - 2026-11-19
 
 ### Fixed
 
@@ -80,7 +82,7 @@
   the modern and legacy authentication shapes. Coverage stays above the 85%
   gate.
 
-## 0.1.9 — 2026-10-24
+## [0.1.9] - 2026-10-24
 
 ### Added
 
@@ -126,7 +128,7 @@
   paths, worker handlers, and the research renderer/tool.
 - `pnpm coverage` now enforces 85% statements, branches, functions, and lines.
 
-## 0.1.8 — 2026-10-24
+## [0.1.8] - 2026-10-24
 
 ### Fixed
 
@@ -183,7 +185,7 @@
 - `SEARCH_LIVE=1` local-direct live tests: 3/3 passed.
 - `WIRE_LIVE=1` wire-http live tests: 5/5 passed.
 
-## 0.1.7 — 2026-10-24
+## [0.1.7] - 2026-10-24
 
 ### Added
 
@@ -223,7 +225,7 @@
 - No change to stable provider ids, tool schemas, default adapters, or DSH
   permission/approval behavior.
 
-## 0.1.6 — 2026-10-24
+## [0.1.6] - 2026-10-24
 
 ### Added
 
@@ -304,11 +306,11 @@
   `agnes-3.0-flash` through its Anthropic Messages API. The model emitted a
   `web_fetch` tool call for `https://example.com/`; the local `wire-http`
   worker returned HTTP 200 and readable text; the tool result was sent back and
-  the model answered **“Page title: Example Domain”**. `agnes-2.5-flash`
+  the model answered **"Page title: Example Domain"**. `agnes-2.5-flash`
   returned the expected direct reply. The credential was supplied at runtime
   and is not stored in the repository or package.
 
-## 0.1.5 — 2026-10-23
+## [0.1.5] - 2026-10-23
 
 ### Added
 
@@ -383,7 +385,7 @@
   not a successful hosted run. A real key/self-hosted success path remains an
   environment gap.
 
-## 0.1.4 — 2026-10-23
+## [0.1.4] - 2026-10-23
 
 ### Added
 
@@ -437,8 +439,8 @@
 ### Changed
 
 - Version metadata and default User-Agents report `0.1.4`.
-- README/README.en remove the stale “Advanced tab”, “prompt read-only”, and
-  “research timeout not wired” claims; cache TTL 0, probe, UA, and truncation
+- README/README.en remove the stale "Advanced tab", "prompt read-only", and
+  "research timeout not wired" claims; cache TTL 0, probe, UA, and truncation
   semantics are documented.
 - Diagnostics now shows live fetch availability and research registration.
 
@@ -452,7 +454,7 @@
   `4da7625d6a17d46b2bbebb0cbb53a65947d6c1dc0dbb23c3cb5d0b65c35f41b9`.
 - No new adapter, no stable provider-id change, and no SSRF/permission changes.
 
-## 0.1.3 — 2026-10-23
+## [0.1.3] - 2026-10-23
 
 ### Added
 
@@ -474,8 +476,8 @@
   lines instead of 1,421.
 - The page reserves 104px of bottom padding for the sticky action bar (54px at
   564px, 83px at 416px).
-- Four new component tests — fetch reader copy/collapse, credential field error,
-  conflict notice, and unavailable/read-only states — plus Home/End coverage on
+- Four new component tests - fetch reader copy/collapse, credential field error,
+  conflict notice, and unavailable/read-only states - plus Home/End coverage on
   the existing tab test. The settings file has 30 tests; the package has 73.
 - README screenshots use demo data in `docs/assets/`.
 - Version metadata, status, and default User-Agents report `0.1.3`.
@@ -499,7 +501,7 @@
 - The short 560px content case is exercised with a controlled container width
   and recorded in the verification note.
 
-## 0.1.2 — 2026-10-23
+## [0.1.2] - 2026-10-23
 
 ### Added
 
@@ -545,7 +547,7 @@
   instances, and action-bar buttons without horizontal overflow.
 - The sticky save bar now has an opaque surface and labels its dirty/saved state.
 
-## 0.1.1 — 2026-10-22
+## [0.1.1] - 2026-10-22
 
 ### Changed
 
@@ -564,7 +566,7 @@
 - The full `pnpm release` gate passes after the documentation and metadata
   changes.
 
-## 0.1.0 — 2026-10-22
+## [0.1.0] - 2026-10-22
 
 ### Added
 
@@ -618,16 +620,16 @@
 - Activation-hint and takeover-warning cards use token fallbacks, so they render
   with a real border/background outside the settings theme scope.
 - Adapter picker shows the selected manifest's description/capabilities and keeps
-  a visible “not installed” option for orphaned config.
+  a visible "not installed" option for orphaned config.
 - Adapter picker is now a radio-card group with per-adapter
-  configured/needs-setup/needs-attention status, a “not installed” orphan card,
+  configured/needs-setup/needs-attention status, a "not installed" orphan card,
   and a Refresh adapters action.
 - Research tab previews the model-facing `web_research` description and parameter
   bounds from the current draft. The contract lives in `src/research/prompt.ts`
   and is shared with the registered tool, so the preview cannot drift from the
   tool description.
 - Instance rows stack the URL/label fields and their actions in the 800px
-  settings pane, and show a visible “Enabled” label next to the switch. This
+  settings pane, and show a visible "Enabled" label next to the switch. This
   fixes a 4px-wide URL input caused by the action row consuming the grid.
 - SearXNG's `unresponsive_engines` are surfaced as `Search notes` in the settings
   preview, so an empty result caused by suspended engines is distinguishable from
@@ -701,7 +703,7 @@
   calls `createRequire(...).resolve.paths`, which DSH's profile-resolution hook
   breaks; linkedom is smaller and works inside the Host.
 - Add the `plugins.detail.section` takeover warning with a direct
-  “disable takeover” action.
+  "disable takeover" action.
 - Add per-instance probe buttons and an empty-state guide.
 - Add localized adapter manifests so external adapters can ship `en` / `zh`
   labels without changing the page.

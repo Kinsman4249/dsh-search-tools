@@ -2,19 +2,19 @@
 
 This package is MIT-licensed. It depends on:
 
-- `@mozilla/readability` — Apache-2.0
-- `linkedom` — MIT
-- `cheerio` — MIT
-- `lru-cache` — ISC
-- `normalize-url` — MIT
-- `turndown` — MIT
-- `@joplin/turndown-plugin-gfm` — MIT
-- `undici` — MIT
-- `ipaddr.js` — MIT
-- `impit` — Apache-2.0; the npm package includes one platform-specific
+- `@mozilla/readability` - Apache-2.0
+- `linkedom` - MIT
+- `cheerio` - MIT
+- `lru-cache` - ISC
+- `normalize-url` - MIT
+- `turndown` - MIT
+- `@joplin/turndown-plugin-gfm` - MIT
+- `undici` - MIT
+- `ipaddr.js` - MIT
+- `impit` - Apache-2.0; the npm package includes one platform-specific
   precompiled N-API binary from its optional dependencies (Linux, macOS,
   Windows; x64/arm64). No postinstall script is used.
-- `pdfjs-dist` — Apache-2.0; used only for local PDF text extraction. Its
+- `pdfjs-dist` - Apache-2.0; used only for local PDF text extraction. Its
   optional `@napi-rs/canvas` dependency may be installed by the package manager
   for PDF rendering support, but this plugin only uses the text API.
 
