@@ -10,6 +10,14 @@ Search Tools gives [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-ha
 
 > **Current package version: 0.1.11.** Current `main` targets DSH `0.4.0-rc.1` only: `engines.dsh` and the DSH peer ranges are `^0.4.0-rc.1`, and the client inject key `remote.credentials` migrated to `remote:credentials`. The legacy `linux-0.3` branch keeps pristine 0.1.11 for DSH 0.3.0-rc.4/rc.5. Read the [CHANGELOG](CHANGELOG.md) before upgrading DSH.
 
+## Changes in this fork
+
+- Package renamed to `@Kinsman4249/dsh-search-tools`; bundle row, client and host names, activation slot key, metadata, and install docs updated.
+- README rewritten English-only in direct practical voice; README.en.md and README.zh.md removed.
+- Compatibility claims updated to DSH `0.4.0-rc.1` only with `remote:credentials`; legacy `linux-0.3` keeps pristine 0.1.11 for DSH 0.3.
+- Existing icon.svg wired through package.json icon metadata and exports.
+- Release history and tags are in [CHANGELOG.md](CHANGELOG.md); upstream pin stays 0.1.11.
+
 ---
 
 ## Contents
