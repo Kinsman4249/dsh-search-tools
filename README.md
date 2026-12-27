@@ -1,6 +1,6 @@
 # Search Tools
 
-Package name: `@Kinsman4249/dsh-search-tools` (upstream package `dsh-search-tools`). This repo is the Kinsman4249 pinned copy of `ThzxxArt/dsh-search-tools`.
+Package name: `@Kinsman4249/dsh-search-tools` (upstream package `dsh-search-tools`). This repo is the Kinsman4249 pinned copy of [ThzxxArt/dsh-search-tools](https://github.com/ThzxxArt/dsh-search-tools), sourced from npm package `dsh-search-tools@0.1.11`.
 
 [![npm](https://img.shields.io/npm/v/@Kinsman4249/dsh-search-tools?label=npm)](https://www.npmjs.com/package/@Kinsman4249/dsh-search-tools)
 [![CI](https://github.com/ThzxxArt/dsh-search-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/ThzxxArt/dsh-search-tools/actions/workflows/ci.yml)
