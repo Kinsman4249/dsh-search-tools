@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+### Changed
+
+- Renamed the package to `@Kinsman4249/dsh-search-tools`; updated the bundle row, client and host names, activation slot key, package metadata, README install commands, and compatibility statements.
+- Rewrote README.md in English-only direct voice and removed README.en.md and README.zh.md.
+- Wired the existing icon.svg into package.json icon metadata and updated repository URLs to Kinsman4249.
+
 ## [0.1.12] - 2026-12-27
 
 ### Changed
