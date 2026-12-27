@@ -10,6 +10,8 @@
   `ctx.remote.credentials` property access stays dotted.
 - Recorded the client key migration in
   `patches/remote-credentials-colon.patch` for future npm refreshes.
+- Verified on DSH 0.4.0-rc.1: `lib/index.js` and `lib/client.js` syntax checks
+  pass; live `web_search` and `web_fetch` operations work on the desktop profile.
 
 ## 0.1.11 — 2026-12-14
 
