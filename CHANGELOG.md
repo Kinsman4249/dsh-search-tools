@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-27
+
+### Changed
+
+- Added a `## Pinning for cybersecurity` note to README.md explaining that upstream npm package dsh-search-tools@0.1.11 is pinned for cybersecurity reasons, the automated tooling chain checks downloaded upstream code, and current main adds the DSH 0.4 compatibility patch.
+- Genericized README install directions with direct GitHub, local-clone, published-package, and tarball options using `<profile>` and `<path-to-repo>` placeholders.
+
 ## [0.3.2] - 2026-12-27
 
 ### Changed
