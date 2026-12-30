@@ -8,13 +8,13 @@ Package name: `@Kinsman4249/dsh-search-tools` (upstream package `dsh-search-tool
 
 Search Tools gives [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) adapter-first web search and readable page fetching. You configure everything in the DSH Web GUI under **Settings -> Search Tools**; no hand-edited YAML needed.
 
-> **Current package version: 0.1.11.** Current `main` targets DSH `0.4.0-rc.1` only: `engines.dsh` and the DSH peer ranges are `^0.4.0-rc.1`, and the client inject key `remote.credentials` migrated to `remote:credentials`. The legacy `linux-0.3` branch keeps pristine 0.1.11 for DSH 0.3.0-rc.4/rc.5. Read the [CHANGELOG](CHANGELOG.md) before upgrading DSH.
+> **Current package version: 0.1.11.** Current `main` targets the DSH 0.4.0 rc line (`^0.4.0-rc.1`, regression-tested on rc.2): `engines.dsh` and the DSH peer ranges are `^0.4.0-rc.1`, and the client inject key `remote.credentials` migrated to `remote:credentials`. The legacy `linux-0.3` branch keeps pristine 0.1.11 for DSH 0.3.0-rc.4/rc.5. Read the [CHANGELOG](CHANGELOG.md) before upgrading DSH.
 
 ## Changes in this fork
 
 - Package renamed to `@Kinsman4249/dsh-search-tools`; bundle row, client and host names, activation slot key, metadata, and install docs updated.
 - README rewritten English-only in direct practical voice; README.en.md and README.zh.md removed.
-- Compatibility claims updated to DSH `0.4.0-rc.1` only with `remote:credentials`; legacy `linux-0.3` keeps pristine 0.1.11 for DSH 0.3.
+- Compatibility claims updated to the DSH 0.4.0 rc line (`^0.4.0-rc.1`, regression-tested on rc.2) with `remote:credentials`; legacy `linux-0.3` keeps pristine 0.1.11 for DSH 0.3.
 - Existing icon.svg wired through package.json icon metadata and exports.
 - Release history and tags are in [CHANGELOG.md](CHANGELOG.md); upstream pin stays 0.1.11.
 
@@ -28,6 +28,7 @@ Tested DeepSeek Harness versions and the release/branch to use for each:
 
 | DSH version | Release/branch to use | Verification notes |
 |---|---|---|
+| `0.4.0-rc.2` | `main` (package `0.1.11`) | macOS desktop 2026-12-29: syntax checks pass (test files absent); live `web_search` and `web_fetch` passed; row active |
 | `0.4.0-rc.1` | `main`, release `v0.3.1` (package `0.1.11`) | macOS desktop: live `web_search` and `web_fetch` passed |
 | `0.3.0-rc.5` | `linux-0.3` branch, pristine package `0.1.11` (`upstream/0.1.11`, for DSH 0.3 line) | Linux web: live `web_search` and `web_research` passed |
 
@@ -143,7 +144,7 @@ See [docs/architecture.md](https://github.com/ThzxxArt/dsh-search-tools/blob/mai
 | Reader (optional) | A `r.jina.ai` API key or a reachable self-hosted Jina Reader endpoint; without it, keep `readable-http` or `wire-http` |
 | Browser | DSH Web GUI (the settings section is Web-only) |
 
-DSH itself is preview software and its interfaces can change. Current `main` targets DSH `0.4.0-rc.1` only; the legacy `linux-0.3` branch keeps the 0.1.11 baseline for DSH 0.3.0-rc.4/rc.5. Read the [CHANGELOG](CHANGELOG.md) before upgrading DSH.
+DSH itself is preview software and its interfaces can change. Current `main` targets the DSH 0.4.0 rc line (`^0.4.0-rc.1`, regression-tested on rc.2); the legacy `linux-0.3` branch keeps the 0.1.11 baseline for DSH 0.3.0-rc.4/rc.5. Read the [CHANGELOG](CHANGELOG.md) before upgrading DSH.
 
 ## Install and upgrade
 
@@ -959,7 +960,7 @@ Suggested diagnosis order:
 - **The research prompt preview is copyable.** The tool description stays English to match what the model sees; preview values follow the current draft.
 - **Takeover is a global provider switch.** It affects every `ctx.web` consumer in the DSH profile, not only this plugin.
 - **Cache is in-process memory.** It is lost on restart and not shared across processes.
-- **Narrow DSH preview compatibility.** Current `main` targets DSH `0.4.0-rc.1` only; the legacy `linux-0.3` branch keeps 0.1.11 for DSH 0.3.0-rc.4/rc.5. Run a regression before upgrading DSH.
+- **Narrow DSH preview compatibility.** Current `main` targets the DSH 0.4.0 rc line (`^0.4.0-rc.1`, regression-tested on rc.2); the legacy `linux-0.3` branch keeps 0.1.11 for DSH 0.3.0-rc.4/rc.5. Run a regression before upgrading DSH.
 
 ## License and third-party notices
 
