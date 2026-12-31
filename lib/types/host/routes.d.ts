@@ -17,6 +17,11 @@ export interface RouteDeps {
     diagnostics: Diagnostics;
     /** True only while the `web_research` tool is actually registered. */
     researchRegistered?: () => boolean;
+    /** User-only fan-out decision. Starts the approved background run when allowed. */
+    acceptOffer?: (sessionId: string, offerId: string, decision: 'allow' | 'keep-private') => Promise<{
+        ok: boolean;
+        reason?: string;
+    }>;
 }
 export declare function registerRoutes(ctx: Context, deps: RouteDeps): void;
 /**

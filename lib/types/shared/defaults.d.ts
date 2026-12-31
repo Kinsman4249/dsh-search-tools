@@ -22,6 +22,22 @@ export interface ResearchConfig {
     maxTotalChars: number;
     concurrency: number;
     timeoutMs: number;
+    stage1TimeoutMs: number;
+    stage2TimeoutMs: number;
+    stage3TimeoutMs: number;
+    minUsableSources: number;
+    minFetchedPages: number;
+    offerFanout: boolean;
+    requireStage3Approval: boolean;
+    wayback: boolean;
+    lateral: boolean;
+    browser: boolean;
+    browserVpnCheck: boolean;
+    hound: boolean;
+    houndCommand: string;
+    houndExpectedVersion: string;
+    captchaProvider: string;
+    captchaModel: string;
 }
 export interface ActivationConfig {
     previousSearchProvider: string;

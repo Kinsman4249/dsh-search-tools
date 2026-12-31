@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Added private-first staged research: Stage 1 private search plus targeted lateral/dead-link recovery, non-blocking fan-out offers, and approved Stage 2/3 fan-out.
+- Added external pinned Hound MCP integration (`smart_search` only), public SearXNG round-robin pool, optional SerpApi/SearchApi REST adapters, Wayback/archive.today/Common Crawl, dataset lookup (GitHub/Hugging Face/Internet Archive), and scholarly APIs.
+- Added optional agent-vm visible Edge bridge with egress preflight and bounded vision-subagent challenge solving; no Playwright/headless browser or paid solver services.
+- Added `wishlist.md`, `UPSTREAM_TOOLS.md`, `docs/upstream-tools.json`, and upstream drift check script.
+
 ## [0.3.7] - 2026-12-29
 
 ### Changed

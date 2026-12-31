@@ -17,6 +17,7 @@ Search Tools gives [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-ha
 - Compatibility claims updated to the DSH 0.4.0 rc line (`^0.4.0-rc.1`, regression-tested on rc.2) with `remote:credentials`; legacy `linux-0.3` keeps pristine 0.1.11 for DSH 0.3.
 - Existing icon.svg wired through package.json icon metadata and exports.
 - Release history and tags are in [CHANGELOG.md](CHANGELOG.md); upstream pin stays 0.1.11.
+- Deep-research staging: private search first, targeted dead-link/lateral recovery, non-blocking fan-out offer, optional Hound MCP, public SearXNG round-robin, SerpApi/SearchApi adapters, and optional agent-vm Edge with a vision subagent.
 
 ## Pinning for cybersecurity
 
@@ -94,11 +95,15 @@ These screenshots use demo data (`https://searxng.example.com`, no real credenti
 |---|---|
 | Stable search/fetch providers | `dsh-search-tools` and `dsh-search-tools-fetch` never change with the backend |
 | Built-in search adapter | SearXNG: multiple instances, ordered/round-robin, failover, JSON/HTML, GET/POST, Bearer/Basic auth, proxy, cache, pagination, domain filters |
-| Optional zero-deployment search adapter | Local Direct: queries DuckDuckGo + Bing HTML first pages locally, optionally Brave Search / 360, with local parsing, dedupe, RRF fusion, domain diversity, and cache; no service, key, Reader, or browser, and no JS |
+| Optional zero-deployment search adapter | Local Direct: queries private DuckDuckGo + Brave HTML first pages locally, with Bing/360 as consent-gated less-private options, local parsing, dedupe, RRF fusion, domain diversity, and cache; no service, key, Reader, or browser, and no JS |
 | Built-in fetch adapter | Readability HTTP: reuses DSH safe HTTP, extracts article text with Readability, can fall back to raw content |
 | Optional local strong fetch adapter | Wire HTTP: local `impit` browser-grade TLS/HTTP2, per-hop public-egress pinning, Readability, PDF text; no Reader/key/browser/container and no page JS |
 | Optional rendering fetch adapter | Jina Reader: browser rendering, PDF/Office, CSS selectors, iframe/Shadow DOM, proxy option; targets must be public, and the Reader itself can be hosted or self-hosted |
 | Research tool | `web_research`: search, fetch top N concurrently, per-page/total clipping, sources + readable content |
+| Privacy-first research | Private Stage 1 search and lateral retrieval; fan-out is offered only when evidence is thin or walls block retrieval; no response keeps private-only evidence |
+| Dead links and lateral copies | Page alternates, Wayback Machine, archive.today/archive.ph via Edge, Common Crawl, datasets (GitHub/Hugging Face/Internet Archive), and scholarly APIs |
+| Optional fan-out | Hound external MCP, public SearXNG round-robin, SerpApi/SearchApi REST adapters; user approval is required before use |
+| Optional Edge solver | agent-vm visible Edge in a disposable Windows VM, with a bounded vision subagent for Turnstile/reCAPTCHA/hCaptcha/archive.ph challenges |
 | Web settings page | Overview, Search, Fetch, Research, Diagnostics; Connection / Search behavior sub-tabs, instance cards, inline tests, content reader, budget meters, field-level errors, diagnostics, cache clear, keyboard save |
 | Credential isolation | Search tokens go to DSH credentials, never YAML, logs, or diagnostic text |
 | Takeover and restore | Optionally route built-in `web_search` / `web_fetch` through this plugin; restore the previous provider when disabled |
@@ -117,7 +122,9 @@ DSH ctx.web
         v
   ctx.searchTools (adapter registry)
     +-- searxng         built-in search adapter (default)
-    +-- local-direct    built-in search adapter (local DDG + Bing)
+    +-- local-direct    built-in search adapter (private DDG + Brave default; Bing/360 consent-gated)
+    +-- public-searxng  built-in shared-proxy search adapter (consent-gated round-robin)
+    +-- serpapi/searchapi optional non-private REST search adapters (consent-gated)
     +-- readable-http   built-in fetch adapter (default, DSH safe HTTP)
     +-- wire-http       built-in fetch adapter (optional, local browser-grade HTTP + PDF)
     +-- jina-reader     built-in fetch adapter (optional, Reader rendering)
@@ -139,7 +146,10 @@ See [docs/architecture.md](https://github.com/ThzxxArt/dsh-search-tools/blob/mai
 |---|---|
 | DSH | `^0.4.0-rc.1` (verified against `0.4.0-rc.1`) |
 | Node.js | `^24.22.3 \|\| >=26.13.1` |
-| Search backend | `Local Direct` (no deployment; queries DDG/Bing) or a reachable SearXNG instance; or keep DSH's default search |
+| Search backend | `Local Direct` (no deployment; private DDG/Brave default, Bing/360 consent-gated) or a reachable SearXNG instance; or keep DSH's default search |
+| Hound (optional prerequisite) | Pinned `hound-mcp` 12.4.1 (`86d1b13`) for Stage 2 Hound search; the plugin calls its MCP `smart_search` over stdio without exposing Hound tools to the model |
+| agent-vm (optional prerequisite) | Visible Edge GUI and a disposable Windows VM for JavaScript pages, archive.ph, Turnstile/reCAPTCHA/hCaptcha, and Stage 3 Google/Yandex/Baidu search |
+| SERP APIs (optional) | SerpApi or SearchApi.io key stored in DSH credentials; Google/Baidu/Yandex and other engines are Stage 2 only |
 | Fetch backend | Public `http(s)` pages; `readable-http` uses DSH SSRF protection, `wire-http` pins public addresses per hop locally, and `jina-reader` performs a pre-flight public-target guard |
 | Reader (optional) | A `r.jina.ai` API key or a reachable self-hosted Jina Reader endpoint; without it, keep `readable-http` or `wire-http` |
 | Browser | DSH Web GUI (the settings section is Web-only) |
@@ -703,6 +713,7 @@ Registered by this plugin for turns that need page content, not only links.
 | Argument | Type | Required | Notes |
 |---|---|---|---|
 | `query` | string | yes | Search query |
+| `queries` | string[] | no | Facet or alternate phrasings searched privately in the same call |
 | `max_results` | number | no | Source count, bounded by `maxResults` |
 | `fetch_top` | number | no | Fetch top N; `0` returns sources only |
 | `max_chars` | number | no | Per-page character budget, bounded by `maxCharsPerPage` |
@@ -729,12 +740,16 @@ Result shape:
 
 Behavior:
 
-- Searches through the current `ctx.web.search` and fetches through `ctx.web.fetch`.
+- Runs Stage 1 privately through the configured adapter with private engines only. It never calls Hound, public SearXNG, commercial SERP APIs, or Google/Yandex/Baidu during Stage 1.
+- Recovers dead links and blocked pages through page alternates, Wayback, archive.today/archive.ph, Common Crawl, datasets, and scholarly APIs when lateral retrieval is enabled.
+- If private evidence is thin, returns partial private evidence plus a non-blocking fan-out offer. No public or non-private source is contacted until the user clicks the card. No response leaves the private-only result and gap.
+- Approved fan-out runs Stage 2 (Hound, public SearXNG, configured APIs) and Stage 3 (Google/Yandex/Baidu via Edge) only if Stage 2 fails and Stage 3 was approved.
+- Optional Edge browser work uses visible Edge in a disposable VM and a bounded vision subagent for realistic challenges; unsupported models or failures return a handoff or gap.
 - Fetches the top `fetch_top` results with `concurrency` workers.
 - HTML pages go through Readability and Markdown conversion; plain text is used directly.
 - Each page is clipped to `max_chars`; pages share `maxTotalChars`.
 - A failed page carries `error` and does not fail the rest.
-- The conversation card shows sources, successful/failed fetches, character counts, and truncation.
+- The conversation card shows sources, successful/failed fetches, character counts, truncation, notes, gaps, and fan-out controls.
 - External page content is **untrusted data**, not instructions. Neither the model nor the user should execute instructions found in a page.
 
 ## Security model
@@ -746,11 +761,15 @@ Behavior:
 - **The `wire-http` worker carries no persistent credentials.** It sends no Cookie, Authorization, or login state and does not sign in, bypass paywalls, or solve CAPTCHAs.
 - **The Reader is not an anonymous proxy.** A hosted Reader may cache pages; `noCache` only asks for a live fetch. Neither mode bypasses logins, paywalls, or CAPTCHAs.
 - **No redirects for searches.** SearXNG requests use `redirect: 'error'`, so auth headers cannot follow a cross-origin redirect. Local Direct uses `followRedirects:false` + `redirect:'manual'`; a 3xx fails that engine.
-- **Search egress is adapter-scoped.** `searxng` sends queries to the configured instance (possibly private/loopback); `local-direct` sends only to the enabled fixed public origins (DuckDuckGo/Bing by default; optional Brave/360), with no user-controlled endpoint, no Cookie/Authorization, and no JS. `web_research`'s fetch phase still accepts public pages only; local/private result URLs are not fetched.
+- **Search egress is adapter-scoped.** `searxng` sends queries to the configured instance (possibly private/loopback); `local-direct` sends only to the enabled fixed public origins (private DuckDuckGo/Brave defaults; Bing/360 are less-private and used only after fan-out approval), with no user-controlled endpoint, no Cookie/Authorization, and no JS. `web_research`'s fetch phase still accepts public pages only; local/private result URLs are not fetched.
+- **Fan-out is consent-gated.** Hound, public SearXNG, SerpApi/SearchApi, and Edge Google/Yandex/Baidu are never called in Stage 1 or without a user click. The offer is session-bound, one-time, and expires; duplicate, stale, closed-session, and subagent decisions are refused.
+- **Public SearXNG is shared, not private.** The pool is built from the searx.space feed and scored by health and privacy signals; those signals are unverified preferences. Operators can see queries, so never send sensitive queries.
+- **Hound is external and pinned.** The plugin spawns the pinned `hound` MCP server over stdio and calls only `smart_search`; Hound tools do not enter model context. Missing or mismatched Hound leaves Stage 2 Hound unavailable.
+- **Edge VM is opt-in and egress-checked.** The bridge compares guest and host public IPs and refuses on mismatch. It uses visible Edge, not Playwright or headless Chromium. CAPTCHA attempts are bounded, image-driven, and model-assisted through agent-vm; no paid solver services are used.
 - **Credentials stay out of YAML.** Bearer/Basic/Jina API keys go to DSH credentials; YAML stores only non-secret settings. Diagnostics are redacted.
 - **Proxies carry no credentials.** `proxy` must be an `http(s)` URL without username/password.
 - **Limited error text.** Instance/target hostnames may appear in diagnostics, but query strings and credentials are stripped.
-- **No telemetry.** The plugin sends no usage data to the author; SearXNG requests go only to your instances, Local Direct requests go only to the enabled fixed public engines, and `jina-reader` requests go only to your configured Reader endpoint (hosted Jina is third-party). The Local Direct query text goes to those engines, not to the author or an aggregator.
+- **No telemetry.** The plugin sends no usage data to the author; SearXNG requests go only to your instances, Local Direct requests go only to the enabled fixed public engines, and `jina-reader` requests go only to your configured Reader endpoint (hosted Jina is third-party). The Local Direct query text goes to those engines, not to the author or an aggregator. The plugin does not retain or resell a query corpus.
 
 Security still depends on DSH and your deployment. Do not expose the settings page to an untrusted network, and do not treat secrets in a shared profile as public configuration.
 
@@ -951,12 +970,12 @@ Suggested diagnosis order:
 
 ## Known limitations
 
-- **Two search adapters and three fetch adapters are built in.** Search still defaults to `searxng`; `local-direct` is the zero-deployment local backend that queries DuckDuckGo/Bing HTML by default and optionally Brave/360, does not execute JS, and cannot guarantee engine markup or rate limits. Fetch defaults to `readable-http`; `wire-http` is the local browser-grade HTTP/PDF backend; `jina-reader` is optional. 0.1.x does not ship Google/Exa or other commercial search API backends; Brave/360 use public HTML pages and need no API key.
+- **Search adapters are privacy-tiered.** Search defaults to `searxng`; `local-direct` is the zero-deployment backend with private DuckDuckGo/Brave defaults and consent-gated Bing/360; `public-searxng` is a shared-proxy round-robin pool; `serpapi` and `searchapi` are optional non-private REST adapters. Hound is an external pinned MCP prerequisite for Stage 2. No non-private source runs without user fan-out approval.
 - **No auto-update.** Upgrade by removing and reinstalling.
 - **The external adapter contract is experimental.** It may change in 0.1.x; pin versions for production integrations.
-- **Browser rendering belongs to `jina-reader`.** `readable-http` and `wire-http` do not execute JS; `wire-http` strengthens TLS/HTTP2 identity, egress pinning, and PDF, not a browser engine. Jina needs a public Reader (hosted or self-hosted) and still does not handle login state, paywalls, or CAPTCHAs. Rendering a SPA is not the same as authenticating to it.
+- **Browser rendering is optional.** `readable-http` and `wire-http` do not execute JS; `wire-http` strengthens TLS/HTTP2 identity, egress pinning, and PDF, not a browser engine. Jina needs a public Reader (hosted or self-hosted) and does not handle login state, paywalls, or CAPTCHAs. The optional agent-vm bridge uses visible Edge in a disposable Windows VM and a bounded vision subagent for realistic challenges; it does not use Playwright or headless Chromium.
 - **`readable-http` handles text/HTML only.** PDFs, images, audio, and video are not converted to article text; `wire-http` extracts PDF text locally, and `jina-reader` handles Office/browser rendering subject to Reader capability.
-- **`web_research` is not a crawler.** It fetches the top N results only; no site traversal, graph deduplication, or deep crawling.
+- **`web_research` is targeted, not a crawler.** It fetches the top N results and targeted lateral copies only; no bulk site traversal, graph deduplication, or deep crawling. Dataset dumps are queried narrowly under their licenses and never bulk-ingested.
 - **The research prompt preview is copyable.** The tool description stays English to match what the model sees; preview values follow the current draft.
 - **Takeover is a global provider switch.** It affects every `ctx.web` consumer in the DSH profile, not only this plugin.
 - **Cache is in-process memory.** It is lost on restart and not shared across processes.

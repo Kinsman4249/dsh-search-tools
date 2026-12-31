@@ -29,3 +29,7 @@ files for the authoritative text.
 
 DSH packages (`@deepseek-ai/*`) are peer dependencies supplied by the host
 installation; their licenses are those of DeepSeek Harness.
+
+## External prerequisites and upstream tools
+
+Hound (`hound-mcp` 12.4.1, commit `86d1b13`, MIT, https://github.com/dondai1234/master-fetch) is an external prerequisite for Stage 2 and is not bundled. Its vendored ddgs engine layer is attributed upstream in Hound's `NOTICE.ddgs.txt` (https://github.com/deedy5/ddgs, MIT). SearXNG, public SearXNG instances, SerpApi, SearchApi.io, Internet Archive, Common Crawl, Hugging Face, GitHub, Crossref, OpenAlex, arXiv, Europe PMC, agent-vm, and Jina Reader are external services or tools; see `UPSTREAM_TOOLS.md` and `docs/upstream-tools.json` for pins and update procedures.

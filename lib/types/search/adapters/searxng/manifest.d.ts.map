@@ -1,1 +1,1 @@
-{"version":3,"file":"manifest.d.ts","sourceRoot":"","sources":["../../../../../src/search/adapters/searxng/manifest.ts"],"names":[],"mappings":"AAAA,qFAAqF;AAErF,OAAO,KAAK,EAAgB,eAAe,EAAc,MAAM,wBAAwB,CAAA;AAIvF,eAAO,MAAM,eAAe,EAAE,eAkO7B,CAAA"}
+{"version":3,"file":"manifest.d.ts","sourceRoot":"","sources":["../../../../../src/search/adapters/searxng/manifest.ts"],"names":[],"mappings":"AAAA,qFAAqF;AAErF,OAAO,KAAK,EAAgB,eAAe,EAAc,MAAM,wBAAwB,CAAA;AAIvF,eAAO,MAAM,eAAe,EAAE,eAmO7B,CAAA"}

@@ -46,6 +46,7 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
+    "UPSTREAM_TOOLS.md",
     "CHANGELOG.md",
     "SECURITY.md",
     "LICENSE",
@@ -73,7 +74,11 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.0-0",
+    "@deepseek-ai/dsh-agent": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-attachment": "^0.4.0-rc.1",
     "@deepseek-ai/dsh-credentials": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-subagent": "^0.4.0-rc.1",
     "@deepseek-ai/dsh-tools": "^0.4.0-rc.1",
     "@deepseek-ai/dsh-web": "^0.4.0-rc.1",
     "@deepseek-ai/dsh-web-fetch-http": "^0.4.0-rc.1",
@@ -141,7 +146,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "pnpm build:host && pnpm build:client && pnpm build:types",
+    "build": "pnpm build:host && pnpm build:client && pnpm build:types && node scripts/copy-assets.mjs",
     "build:host": "tsdown",
     "build:client": "tsdown --config tsdown.client.config.ts",
     "build:types": "tsc -p tsconfig.build.json",

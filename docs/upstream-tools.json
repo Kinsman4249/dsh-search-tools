@@ -1,0 +1,27 @@
+{
+  "tools": [
+    { "id": "dsh-search-tools", "repo": "ThzxxArt/dsh-search-tools", "ref": "v0.1.11", "license": "MIT", "status": "baseline" },
+    { "id": "hound", "repo": "dondai1234/master-fetch", "ref": "86d1b13", "version": "12.4.1", "license": "MIT", "status": "external-prerequisite" },
+    { "id": "ddgs", "repo": "deedy5/ddgs", "ref": "vendored-in-hound-12.4.1", "license": "MIT", "status": "used-via-hound" },
+    { "id": "searxng", "repo": "searxng/searxng", "ref": "2026.12.29", "license": "AGPL-3.0", "status": "used" },
+    { "id": "searxng-instances", "repo": "searxng/searx-instances", "ref": "master-2026-12-18", "license": "LGPL-3.0", "status": "used" },
+    { "id": "serpapi", "repo": "serpapi/serpapi-javascript", "ref": "api-docs", "license": "MIT-client", "status": "optional-rest" },
+    { "id": "searchapi", "repo": "", "ref": "api-docs", "license": "commercial", "status": "optional-rest" },
+    { "id": "wayback", "repo": "internetarchive/wayback", "ref": "availability-api", "license": "service", "status": "used" },
+    { "id": "commoncrawl", "repo": "commoncrawl/commoncrawl", "ref": "collinfo-api", "license": "data-terms", "status": "used" },
+    { "id": "archive-today", "repo": "", "ref": "archive.ph/newest", "license": "service", "status": "used" },
+    { "id": "huggingface", "repo": "huggingface/huggingface_hub", "ref": "hub-api", "license": "service", "status": "used" },
+    { "id": "github", "repo": "github/github", "ref": "rest-search-api", "license": "service", "status": "used" },
+    { "id": "crossref", "repo": "CrossRef/rest-api-doc", "ref": "rest-api", "license": "api-terms", "status": "used" },
+    { "id": "openalex", "repo": "ourresearch/OpenAlex", "ref": "rest-api", "license": "api-terms", "status": "used" },
+    { "id": "arxiv", "repo": "arxiv/arxiv", "ref": "atom-api", "license": "api-terms", "status": "used" },
+    { "id": "europepmc", "repo": "EBIBioSamples/europepmc", "ref": "rest-api", "license": "api-terms", "status": "used" },
+    { "id": "agent-vm", "repo": "Kinsman4249/agent-vm", "ref": "installed-cli", "license": "MIT", "status": "optional-bridge" },
+    { "id": "jina-reader", "repo": "jina-ai/reader", "ref": "configured-adapter", "license": "service", "status": "optional" },
+    { "id": "memento", "repo": "mementoweb", "ref": "unverified", "license": "cc0", "status": "rank-2" },
+    { "id": "urlscan", "repo": "urlscan/urlscan.io", "ref": "api", "license": "service", "status": "rank-2" },
+    { "id": "unpaywall", "repo": "", "ref": "api", "license": "service", "status": "rank-2" },
+    { "id": "semantic-scholar", "repo": "allenai/s2-folks", "ref": "api", "license": "api-terms", "status": "rank-2" },
+    { "id": "bot-bypass", "repo": "Kinsman4249/bot-bypass", "ref": "catalog", "license": "MIT", "status": "reference-only" }
+  ]
+}

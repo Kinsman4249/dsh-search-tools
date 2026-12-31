@@ -37,6 +37,10 @@ export declare function clearCache(): Promise<{
 export declare function clearDiagnostics(): Promise<{
     ok: boolean;
 }>;
+export declare function decideOffer(sessionId: string, offerId: string, decision: 'allow' | 'keep-private'): Promise<{
+    ok: boolean;
+    reason?: string;
+}>;
 /** Stable default adapter manifest lookup. */
 export declare function findManifest(list: readonly AdapterManifest[], id: string): AdapterManifest | undefined;
 //# sourceMappingURL=api.d.ts.map

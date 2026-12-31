@@ -1,13 +1,20 @@
 /** Model-facing contract for `web_research`, shared by the tool and settings preview. */
 import type { ResearchConfig } from '../shared/defaults.ts';
 export declare const RESEARCH_TOOL_NAME = "web_research";
-export declare const RESEARCH_TOOL_DESCRIPTION = "Search the web, fetch the top results, and return readable page content in one call. Use this when you need page content, not only source links.";
+export declare const RESEARCH_TOOL_DESCRIPTION = "Search the web privately first, recover dead links and alternate copies, and return readable page content in one call. Supply facet queries for thorough research. If private evidence stays thin, a card offers fan-out to Hound, public SearXNG, and APIs; do not use those sources without the user approving the card.";
 /** Passed verbatim to `defineTool`; the preview uses the same names/descriptions. */
 export declare const RESEARCH_TOOL_PARAMETERS: {
     readonly query: {
         readonly type: "string";
         readonly required: true;
         readonly description: "Search query.";
+    };
+    readonly queries: {
+        readonly type: "array";
+        readonly items: {
+            readonly type: "string";
+        };
+        readonly description: "Optional facet or alternate phrasings searched privately in the same call.";
     };
     readonly max_results: {
         readonly type: "number";
@@ -24,7 +31,7 @@ export declare const RESEARCH_TOOL_PARAMETERS: {
 };
 export interface ResearchPromptParameter {
     name: string;
-    type: 'string' | 'number';
+    type: 'string' | 'number' | 'string[]';
     required?: boolean;
     description: string;
     /** Default and ceiling shown to the user, derived from the current draft. */

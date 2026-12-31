@@ -68,3 +68,11 @@ Please open a private security advisory on GitHub rather than a public issue.
 - Diagnostics redact URL query strings and never include credentials.
 - The Reader endpoint must be HTTPS for remote hosts; plain HTTP is accepted
   only for loopback. Embedded credentials/query/hash in endpoints are rejected.
+# Deep-research integration
+
+- Stage 1 runs only private sources. Hound, public SearXNG, SerpApi/SearchApi, and Edge Google/Yandex/Baidu are consent-gated Stage 2/3 sources and are never called without a user click.
+- The fan-out offer is session-bound, one-time, and expires. Duplicate, stale, closed-session, and subagent decisions are refused; the model cannot grant consent.
+- Public SearXNG operators can see queries. Privacy-policy signals are unverified preferences, not guarantees; do not send sensitive queries to the pool.
+- Hound is spawned as an external MCP process over stdio. The plugin calls only `smart_search`; Hound tools are not exposed to the model.
+- The Edge VM bridge compares guest and host public IPs and fails closed on mismatch. It uses visible Edge, not Playwright or headless Chromium, and attempts only realistic challenges on public pages; no paid solver services are used.
+- Dataset dumps are queried narrowly under their licenses and never bulk-ingested or redistributed. No query corpus is retained or resold.

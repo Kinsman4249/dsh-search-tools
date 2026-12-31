@@ -162,6 +162,12 @@ export interface AdapterGroup {
 export interface AdapterManifest {
     kind: 'search' | 'fetch';
     id: string;
+    /**
+     * Who can observe a query sent to this adapter. `mixed` means the adapter's
+     * configured engines must be filtered by their own tier before private use.
+     * Unknown adapters are treated as non-private by the research planner.
+     */
+    privacy?: 'private' | 'shared-proxy' | 'non-private' | 'mixed';
     label: LocalizedText;
     description: LocalizedText;
     /**

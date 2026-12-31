@@ -30,6 +30,12 @@ Supply chain:
   git, or any other source, before running it.
 - Never run an automatic latest update.
 
+## Upstream research tools
+- `UPSTREAM_TOOLS.md` and `docs/upstream-tools.json` record every third-party source used or evaluated by the deep-research integration.
+- Before changing a pin, review the new upstream version for malware, telemetry, credential logging, and unexpected network calls; then rerun the relevant tests and update both notes files.
+- Do not auto-update Hound, SearXNG, SerpApi/SearchApi, agent-vm, or any lateral provider. Hound is pinned external code; it is not ported or vendored.
+- `wishlist.md` is the exhaustive Stage 3+ backlog. Live-test pruning removes candidates from the live path, not from the record.
+
 Boundaries:
 - Keep AGENTS.md, UPSTREAM.md, patches/, scripts/ repo-owned.
 - Keep LICENSE and upstream attribution.
