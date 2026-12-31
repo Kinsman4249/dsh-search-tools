@@ -1,4 +1,4 @@
-# 0.1.7 Local Direct search — Reflection
+# 0.1.7 Local Direct search - Reflection
 
 ## What held
 

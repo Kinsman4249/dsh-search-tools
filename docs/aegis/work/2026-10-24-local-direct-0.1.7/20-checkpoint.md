@@ -1,4 +1,4 @@
-# 0.1.7 Local Direct search — Checkpoint
+# 0.1.7 Local Direct search - Checkpoint
 
 ## Baseline
 

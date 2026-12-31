@@ -1,4 +1,4 @@
-# Release v0.1.10 — DSH 0.2.2 authentication compatibility
+# Release v0.1.10 - DSH 0.2.2 authentication compatibility
 
 DSH target: `^0.2.2-rc.5`<br>
 Node target: `>=24.9.0`
@@ -49,8 +49,8 @@ Host/Origin fence on the published host. v0.1.10 keeps both contracts:
 - Tests: **424 passed / 10 skipped** across 54 files; the two live files are
   skipped unless their environment gates are enabled.
 - Coverage: statements **91.93%**, branches **86.33%**, functions **92.45%**,
-  lines **95.69%** — all above the 85% gate.
-- Live gate: `SEARCH_LIVE=1 WIRE_LIVE=1` — **10/10 passed**, including
+  lines **95.69%** - all above the 85% gate.
+- Live gate: `SEARCH_LIVE=1 WIRE_LIVE=1` - **10/10 passed**, including
   Local Direct DuckDuckGo/Bing/Brave/360 and Wire HTTP/PDF/research paths.
 - `pnpm build`: host and client rebuilt; `check:package` found all eight
   required artifacts; `publint` reported no issues.
@@ -77,7 +77,7 @@ Host/Origin fence on the published host. v0.1.10 keeps both contracts:
 1. Upgrade DSH to `0.2.2-rc.5` or a compatible 0.2.2 build.
 2. Use Node.js 24.9 or newer.
 3. Install `dsh-search-tools@0.1.10`; no configuration migration is required.
-4. Reopen Settings → Search Tools and run one search/fetch probe. If an older
+4. Reopen Settings -> Search Tools and run one search/fetch probe. If an older
    page still shows the previous client bundle, refresh the page so the new
    browser artifact is loaded.
 

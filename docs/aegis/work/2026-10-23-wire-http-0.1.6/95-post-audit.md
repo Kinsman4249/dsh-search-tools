@@ -19,14 +19,14 @@ fresh commands.
 
 ## Fresh evidence (2026-10-24)
 
-- `pnpm typecheck` — clean.
-- `pnpm test` — **203 passed / 5 skipped** across 28 passed files plus the
+- `pnpm typecheck` - clean.
+- `pnpm test` - **203 passed / 5 skipped** across 28 passed files plus the
   skipped live file.
-- `WIRE_LIVE=1 pnpm exec vitest run tests/wire-live.spec.ts` — **5/5 passed**,
+- `WIRE_LIVE=1 pnpm exec vitest run tests/wire-live.spec.ts` - **5/5 passed**,
   including a three-page `web_research` over wire-http.
-- `tests/pdf.spec.ts` — a generated real three-page PDF proves
+- `tests/pdf.spec.ts` - a generated real three-page PDF proves
   `pagesRead=2`, `totalPages=3`, and `truncated=true` at a two-page cap.
-- `tests/wire-native.spec.ts` — the Impit native binding loads on the current
+- `tests/wire-native.spec.ts` - the Impit native binding loads on the current
   Linux x64 platform.
 - Real Agnes model tool loop: `agnes-3.0-flash` emitted a `web_fetch` tool call
   for `https://example.com/`; wire-http returned HTTP 200 with readable text;
@@ -43,7 +43,7 @@ fresh commands.
   above is the model evidence, not a claim that DSH's headless provider path was
   validated.
 - Fresh DSH GUI verification on 0.2.1-rc.2 with the rebuilt `wiretest` profile:
-  Settings → Search Tools → Fetch shows Wire HTTP selected and Configured;
+  Settings -> Search Tools -> Fetch shows Wire HTTP selected and Configured;
   the authenticated `fetch-preview` route returned HTTP 200 with 244 readable
   characters for `https://example.com/`, rejected `http://127.0.0.1/` with
   `WIRE_TARGET_BLOCKED` in 0 ms, and rejected

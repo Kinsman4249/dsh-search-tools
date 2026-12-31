@@ -1,133 +1,133 @@
-# dsh-search-tools v0.1.0 设计与实施方案（Adapter-first v3）
+# dsh-search-tools v0.1.0 design and implementation plan (Adapter-first v3)
 
-> 状态：**v3 方案已确认，工程骨架已开工（2026-10-22）**
+> Status: **v3 plan confirmed, engineering skeleton started (2026-10-22)**
 >
-> 实现说明：当前仓库已搭好 Host/Client 骨架、adapter registry、稳定 dispatcher、SearXNG/Readability adapter、设置路由和 `web_research` 工具。真实 DSH GUI 冒烟、脚本模型与真实模型的 `web_research` 回放、卡片渲染、设置页内联测试/诊断/键盘操作和激活提示/空状态视觉验收已完成；真实模型也分别调用了内置 `web_search` 与 `web_fetch`，搜索走真实 SearXNG 实例。0.1.2 完成设置页 UI/UX 修订，0.1.3 补齐审计缺口（Search 子页、Fetch reader、字段级错误、五个 tab 组件、操作条留白），0.1.4 完成配置契约、搜索 deadline/回退、抓取截断/probe 和研究超时/预算修复；0.1.5 新增可选的 Jina Reader 抓取 adapter、通用 manifest notice、browser/pdf capability 和 host 动态超时；详见附录 E/F/G/H。架构速查见 [architecture.md](architecture.md)。
+> Implementation note: the repository now has the Host/Client skeleton, adapter registry, stable dispatchers, SearXNG/Readability adapters, settings routes, and the `web_research` tool. Real DSH GUI smoke tests, script-model and real-model `web_research` replays, card rendering, settings-page inline tests/diagnostics/keyboard operation, and activation-hint/empty-state visual acceptance are complete; the real model also called built-in `web_search` and `web_fetch`, with search going through a real SearXNG instance. 0.1.2 completed the settings-page UI/UX revision; 0.1.3 closed audit gaps (Search subpage, Fetch reader, field-level errors, five tab components, action-bar spacing); 0.1.4 completed the config contract, search deadline/fallback, fetch truncation/probe, and research timeout/budget fixes; 0.1.5 added the optional Jina Reader fetch adapter, generic manifest notice, browser/pdf capabilities, and host dynamic timeout; see appendices E/F/G/H. For the architecture quick reference see [architecture.md](architecture.md).
 >
-> 目标仓库：`https://github.com/ThzxxArt/dsh-search-tools`
+> Target repository: `https://github.com/ThzxxArt/dsh-search-tools`
 >
-> 包名：`dsh-search-tools`（npm 上暂未发现同名包；发布前再确认一次）
+> Package name: `dsh-search-tools` (no same-name package found on npm yet; confirm once more before publishing)
 >
-> 基线：本机 DSH checkout `0.2.1-rc.2`，官方文档对应 0.2.x；Node `^22.19.0 || >=24.0.0`
+> Baseline: local DSH checkout `0.2.1-rc.2`, official docs correspond to 0.2.x; Node `^22.19.0 || >=24.0.0`
 >
-> 许可证：MIT
+> License: MIT
 >
-> 修订日期：2026-10-22
+> Revision date: 2026-10-22
 >
-> **v3 核心变化**：从“SearXNG 专用插件”改成“**搜索/抓取适配器框架 + SearXNG 第一个适配器**”。核心只认识 adapter 接口；加 Exa、Tavily、Brave、Jina Reader、浏览器抓取时，不改 `web.searchProvider`、不改设置页骨架、不改 dispatcher，只新增一个 adapter 模块或 npm 包。
+> **Core v3 change**: from a "SearXNG-only plugin" to a "**search/fetch adapter framework + SearXNG as the first adapter**". The core only knows the adapter interface; adding Exa, Tavily, Brave, Jina Reader, or browser fetching does not change `web.searchProvider`, the settings-page skeleton, or the dispatcher; it only adds an adapter module or npm package.
 
 ---
 
-## 0. 结论先行
+## 0. Conclusion first
 
-爸爸的担心是对的：如果 v0.1.0 把 `instances`、`engines`、`auth` 直接写进插件 Config 和页面，加第二个后端时就要改 schema、改表单、改 provider 注册，甚至改 `web.searchProvider`。这不是“以后再说”的问题，是第一天就会锁死架构的问题。
+The concern is valid: if v0.1.0 wrote `instances`, `engines`, and `auth` directly into plugin Config and the page, adding a second backend would require changing schema, forms, provider registration, and even `web.searchProvider`. This is not a "later" issue; it would lock the architecture on day one.
 
-所以 v0.1.0 采用 **adapter-first**：
+So v0.1.0 adopts **adapter-first**:
 
 ```text
 DSH ctx.web
-   │
-   ▼
-稳定 provider：dsh-search-tools（搜索）
-   │  只做三件事：选 adapter、转发调用、报告可用性
-   ▼
-adapter registry：ctx.searchTools
-   ├── searxng          ← v0.1.0 内置
-   ├── exa              ← 未来内置或独立包
-   ├── tavily           ← 未来
-   ├── brave            ← 未来
-   └── 外部 adapter 包  ← 通过 ctx.searchTools.registerSearchAdapter()
+   |
+   v
+Stable provider: dsh-search-tools (search)
+   |  only does three things: pick the adapter, forward calls, report availability
+   v
+adapter registry: ctx.searchTools
+   +-- searxng          <- built into v0.1.0
+   +-- exa              <- future built-in or standalone package
+   +-- tavily           <- future
+   +-- brave            <- future
+   +-- external adapter package  <- via ctx.searchTools.registerSearchAdapter()
 ```
 
-抓取同理：
+Fetching works the same way:
 
 ```text
 DSH ctx.web
-   │
-   ▼
-稳定 provider：dsh-search-tools-fetch
-   │
-   ▼
+   |
+   v
+Stable provider: dsh-search-tools-fetch
+   |
+   v
 fetch adapter registry
-   ├── readable-http     ← v0.1.0 内置
-   ├── jina-reader       ← 0.1.5 内置
-   └── browser           ← 未来（仍不拥有浏览器，调用 browser-use）
+   +-- readable-http     <- built into v0.1.0
+   +-- jina-reader       <- built into 0.1.5
+   +-- browser           <- future (still does not own a browser; calls browser-use)
 ```
 
-关键收益：
+Key benefits:
 
-- **provider id 稳定**：`web.searchProvider` 永远是 `dsh-search-tools`，加后端不影响 DSH 配置和接管状态。
-- **设置页骨架稳定**：页面由 adapter manifest 驱动，新增后端只提供字段描述，不改 React 页面。
-- **配置结构稳定**：`search.adapters.<id>` 是开放字典；新增后端不会破坏旧 YAML。
-- **运行时解耦**：每个 adapter 自己处理认证、请求、解析、缓存、探测；核心 dispatcher 不关心 SearXNG 细节。
-- **外部可扩展**：第三方包可以注册 adapter，不需要改核心代码；核心只检查 contract version。
-- **v0.1.0 仍只交付 SearXNG**：架构留好，但不为了“未来”先做一堆空 adapter。
+- **Stable provider id**: `web.searchProvider` is always `dsh-search-tools`; adding backends does not affect DSH config or takeover state.
+- **Stable settings-page skeleton**: the page is driven by adapter manifests; a new backend only supplies field descriptions and does not change React pages.
+- **Stable config structure**: `search.adapters.<id>` is an open dictionary; adding a backend does not break old YAML.
+- **Decoupled runtime**: each adapter handles its own auth, requests, parsing, cache, and probing; the core dispatcher does not care about SearXNG details.
+- **Externally extensible**: third-party packages can register adapters without changing core code; the core only checks the contract version.
+- **v0.1.0 still ships only SearXNG**: keep the architecture ready, but do not build a pile of empty adapters for the "future".
 
 ---
 
-## 1. 为什么不是“多写几个 provider 就完了”
+## 1. Why not just "write a few more providers"
 
-DSH 的 `ctx.web` 本身就能注册多个 provider：
+DSH `ctx.web` itself can register multiple providers:
 
 ```ts
 ctx.web.registerSearchProvider(new SearxngProvider())
 ctx.web.registerSearchProvider(new ExaProvider())
 ```
 
-这解决了“执行”，但解决不了“产品”：
+This solves "execution" but not "product":
 
-| 问题 | 多 provider 直接注册 | Adapter-first |
+| Question | Direct multi-provider registration | Adapter-first |
 |---|---|---|
-| 用户怎么选后端 | 每个 provider 自己一套设置页/配置 | 一个页面，provider picker |
-| `web.searchProvider` 写什么 | 每个后端一个 id，切换要改 DSH 配置 | 永远写 `dsh-search-tools` |
-| 加后端要改什么 | 新包 + 新设置页 + 新接管逻辑 | 新 adapter 模块/包 |
-| 统一测试/诊断 | 每个包各做一套 | 核心统一 probe/status/cache |
-| 外部扩展 | 只能各做各的插件 | `ctx.searchTools.registerSearchAdapter()` |
-| 未来多后端聚合 | 需要另写编排 | 可以加一个 composite adapter |
+| How users choose a backend | Each provider has its own settings page/config | One page, provider picker |
+| What to write in `web.searchProvider` | One id per backend; switching requires DSH config edits | Always write `dsh-search-tools` |
+| What changes when adding a backend | New package + new settings page + new takeover logic | New adapter module/package |
+| Unified testing/diagnostics | Each package builds its own | Core provides unified probe/status/cache |
+| External extension | Each plugin can only do its own thing | `ctx.searchTools.registerSearchAdapter()` |
+| Future multi-backend aggregation | Need separate orchestration | Can add a composite adapter |
 
-所以：**执行仍然走 DSH `ctx.web`，但产品层增加一个 adapter registry。** 这不是重复造 provider 注册表，而是把“配置、UI、测试、选择”从执行 seam 里分出来。
+So: **execution still goes through DSH `ctx.web`, but the product layer adds an adapter registry.** This is not re-inventing a provider registry; it separates "config, UI, testing, selection" from the execution seam.
 
-一个 adapter 可以同时是独立的 DSH 插件：它想用统一设置页，就注册 `ctx.searchTools`；它想完全自主，就直接注册 `ctx.web`，只是不会出现在我们的页面里。两条路都合法，核心不垄断 provider 注册。
+An adapter can also be an independent DSH plugin: if it wants the unified settings page, it registers with `ctx.searchTools`; if it wants full autonomy, it registers directly with `ctx.web`, but then it will not appear on our page. Both paths are valid; the core does not monopolize provider registration.
 
 ---
 
-## 2. 架构
+## 2. Architecture
 
-### 2.1 三层
+### 2.1 Three layers
 
 ```text
-┌──────────────────────────────────────────────────────────────────┐
-│ 产品层：设置 → 搜索工具                                            │
-│  - provider picker（SearXNG / Exa / …）                           │
-│  - manifest 驱动的通用表单                                         │
-│  - 统一测试、诊断、接管                                            │
-└──────────────────────────────┬───────────────────────────────────┘
-                               │ configForms / routes
-┌──────────────────────────────▼───────────────────────────────────┐
-│ 核心层：dsh-search-tools                                          │
-│  - SearchDispatcher（id: dsh-search-tools）                       │
-│  - FetchDispatcher（id: dsh-search-tools-fetch）                  │
-│  - SearchToolsRegistry（ctx.searchTools）                         │
-│  - 配置 schema / YAML / 凭据引用 / 诊断                            │
-└──────────────────────────────┬───────────────────────────────────┘
-                               │ adapter contract
-┌──────────────────────────────▼───────────────────────────────────┐
-│ 适配器层                                                          │
-│  searxng adapter（v0.1.0）                                        │
-│  readable-http adapter（v0.1.0）                                  │
-│  jina-reader adapter（v0.1.5）                                    │
-│  未来：exa / tavily / brave / browser / …                         │
-└──────────────────────────────────────────────────────────────────┘
++------------------------------------------------------------------+
+| Product layer: Settings -> Search Tools
+|  - provider picker(SearXNG / Exa / ...)                           |
+|  - provider picker (SearXNG / Exa / ...)
+|  - manifest-driven generic form
++------------------------------+-----------------------------------+
+                               | configForms / routes
++------------------------------v-----------------------------------+
+| Core layer: dsh-search-tools
+|  - SearchDispatcher(id: dsh-search-tools)                       |
+|  - FetchDispatcher(id: dsh-search-tools-fetch)                  |
+|  - SearchToolsRegistry(ctx.searchTools)                         |
+|  - config schema / YAML / credential refs / diagnostics
++------------------------------+-----------------------------------+
+                               | adapter contract
++------------------------------v-----------------------------------+
+| Adapter layer
+|  searxng adapter(v0.1.0)                                        |
+|  readable-http adapter(v0.1.0)                                  |
+|  jina-reader adapter(v0.1.5)                                    |
+|  Future: exa / tavily / brave / browser / ...
++------------------------------------------------------------------+
 ```
 
-### 2.2 稳定 provider id
+### 2.2 Stable provider ids
 
-| 能力 | 注册到 `ctx.web` 的 id | 用户配置里写什么 |
+| Capability | id registered in `ctx.web` | What users write in config |
 |---|---|---|
-| 搜索 | `dsh-search-tools` | `web.searchProvider: dsh-search-tools` |
-| 抓取 | `dsh-search-tools-fetch` | `web.fetchProvider: dsh-search-tools-fetch` |
+| Search | `dsh-search-tools` | `web.searchProvider: dsh-search-tools` |
+| Fetch | `dsh-search-tools-fetch` | `web.fetchProvider: dsh-search-tools-fetch` |
 
-adapter 选择在插件自己的配置里：
+Adapter selection lives in the plugin's own config:
 
 ```yaml
 search:
@@ -136,16 +136,16 @@ fetch:
   adapter: readable-http
 ```
 
-这样：
+So:
 
-- 加 Exa 只是把 `search.adapter` 改成 `exa`；`web.searchProvider` 不变。
-- 接管/恢复逻辑不需要知道具体后端。
-- 停用核心插件时，只有一个悬空 id 要处理，不会出现一堆 provider id。
-- `web_research` 通过 `ctx.web` 自动跟随当前 adapter，不需要改工具。
+- Adding Exa only changes `search.adapter` to `exa`; `web.searchProvider` stays the same.
+- Takeover/restore logic does not need to know the specific backend.
+- When the core plugin is disabled, there is only one dangling id to handle, not a pile of provider ids.
+- `web_research` automatically follows the current adapter through `ctx.web`; no tool change is needed.
 
 ### 2.3 Adapter contract
 
-核心导出一组纯类型和 helper：
+The core exports a set of pure types and helpers:
 
 ```ts
 export const ADAPTER_CONTRACT_VERSION = 1
@@ -165,11 +165,11 @@ export interface FieldDescriptor {
   max?: number
   step?: number
   options?: Array<{ value: string; label: string }>
-  /** list 的子字段 */
+  /** subfields of list */
   itemFields?: FieldDescriptor[]
-  /** 条件显示：点路径 + 期望值 */
+  /** conditional display: dotted path + expected value */
   visibleWhen?: { field: string; equals?: unknown; in?: readonly unknown[] }
-  /** 分组 id；对应 manifest.groups */
+  /** group id; corresponds to manifest.groups */
   group?: string
 }
 
@@ -217,7 +217,7 @@ export interface ProbeResult {
   message?: string
   latencyMs?: number
   details?: Record<string, unknown>
-  /** key = 字段 key，例如 engines/categories */
+  /** key = field key, e.g. engines/categories */
   suggestions?: Record<string, string[]>
 }
 
@@ -240,26 +240,26 @@ export interface FetchAdapter {
   probe?(ctx: AdapterContext, config: unknown, signal: AbortSignal): Promise<ProbeResult>
 }
 
-/** 可选：dispatcher 暴露缓存统计/清理；不支持就不显示。 */
+/** Optional: dispatcher exposes cache stats/clear; hide when unsupported. */
 export interface AdapterCache {
   stats?(): { size: number; hits: number; misses: number }
   clear?(): void
 }
 ```
 
-约束：
+Constraints:
 
-- **manifest 必须可 JSON 序列化**：不能放函数、类实例、Symbol。UI 通过 Host route 读取 manifest。
-- **secret 不进 config**：`secretRefs` 声明凭据引用；config 里只出现 `auth.type` 之类的选择。
-- **`validate` 必须纯函数**：不读网络、不读环境；只返回错误列表。Host 保存/探测前调用。
-- **`create` 返回的 provider 读 `getConfig()`**：不要捕获初始化时的 config 快照；页面保存后要立即生效。
-- **`probe` 用传入的 config + `resolveSecret`**：测试草稿不落盘。
-- **adapter 不直接注册 `ctx.web`**：由核心 dispatcher 统一注册；否则会绕过 provider id 稳定性。
-- **contract version 不匹配**：核心拒绝注册并记录错误，不影响其他 adapter。
+- **manifest must be JSON-serializable**: no functions, class instances, or Symbols. The UI reads the manifest through a Host route.
+- **Secrets never enter config**: `secretRefs` declares credential references; config only contains choices like `auth.type`.
+- **`validate` must be a pure function**: no network, no environment reads; it only returns an error list. The Host calls it before save/probe.
+- **The provider returned by `create` reads `getConfig()`**: do not capture the config snapshot from initialization; saved page changes must take effect immediately.
+- **`probe` uses the passed config + `resolveSecret`**: testing a draft does not persist it.
+- **Adapters do not register `ctx.web` directly**: the core dispatcher registers uniformly; otherwise provider-id stability would be bypassed.
+- **Contract version mismatch**: the core refuses registration and records the error without affecting other adapters.
 
-### 2.4 注册表服务
+### 2.4 Registry service
 
-核心提供 `ctx.searchTools`：
+The core provides `ctx.searchTools`:
 
 ```ts
 export class SearchToolsRegistry extends Service {
@@ -276,16 +276,16 @@ export class SearchToolsRegistry extends Service {
 }
 ```
 
-行为：
+Behavior:
 
-- 校验 `contractVersion === 1`。
-- 校验 `id` 非空、唯一；重复注册抛错。
-- 返回 disposer，调用方用 `ctx.effect` 管理生命周期。
-- 内置 adapter 在核心 `apply` 里注册；外部 adapter 包在自身 `apply` 里注册。
-- 注册/注销发出 `searchTools/changed` 事件（可选），用于页面刷新和状态更新。
-- 不缓存 adapter 的 config；config 由核心按 namespace 读取。
+- Validate `contractVersion === 1`.
+- Validate that `id` is non-empty and unique; duplicate registration throws.
+- Return a disposer; callers manage lifecycle with `ctx.effect`.
+- Built-in adapters are registered in the core `apply`; external adapter packages register in their own `apply`.
+- Registration/unregistration emits a `searchTools/changed` event (optional), used for page refresh and status updates.
+- Do not cache adapter config; the core reads config by namespace.
 
-外部 adapter 包示例：
+External adapter package example:
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -298,17 +298,17 @@ export function apply(ctx: Context): void {
 }
 ```
 
-`exaAdapter` 自己实现 `manifest`、`validate`、`create`、`probe`；核心设置页会自动出现 Exa 选项和字段。
+`exaAdapter` implements `manifest`, `validate`, `create`, and `probe` itself; the core settings page automatically shows the Exa option and fields.
 
-### 2.5 外部 adapter 如何被发现
+### 2.5 How external adapters are discovered
 
-Host 提供：
+Host provides:
 
 ```text
 GET /api/dsh-search-tools/adapters
 ```
 
-返回：
+Returns:
 
 ```json
 {
@@ -328,20 +328,20 @@ GET /api/dsh-search-tools/adapters
 }
 ```
 
-- 只返回 manifest，不返回函数/实例。
-- 页面打开时拉取；提供“刷新适配器”按钮。
-- 外部 adapter 安装并启用后，刷新即可看到。
-- 未安装但 YAML 里仍有 `adapters.<id>` 的配置，页面在“高级”里显示“未安装的适配器配置”，可删除。
-- 页面不加载外部 adapter 的客户端代码；所有字段由 manifest 描述，渲染逻辑在核心页。
+- Returns only manifests, not functions/instances.
+- Fetched when the page opens; a "Refresh adapters" button is provided.
+- After an external adapter is installed and enabled, refresh to see it.
+- If config exists in YAML for an uninstalled adapter `adapters.<id>`, the page shows "Uninstalled adapter config" under "Advanced", which can be deleted.
+- The page does not load external adapter client code; all fields are described by the manifest and rendered by the core page.
 
-### 2.6 配置模型
+### 2.6 Config model
 
-> **历史方案说明（0.1.4）：** 本节及 3.5 节出现的 `search.runtime` / `fetch.runtime`、
-> `secretDrafts`、`contractVersion` 是 v0.1.0 早期设计，不是当前实现契约。0.1.x 实际
-> 使用 `search.adapters.<id>` / `fetch.adapters.<id>` 的开放字典，密钥只写 DSH
-> credentials，探测/预览也不接受草稿 secret。新增 adapter 时请以
-> `src/core/types.ts` 的 `AdapterManifest` / `SearchAdapter` / `FetchAdapter` 和
-> `src/search/adapters/searxng/*` 为准；本节的 runtime 分层不再作为实现依据。
+> **Historical design note (0.1.4):** the `search.runtime` / `fetch.runtime`,
+> `secretDrafts`, and `contractVersion` in this section and section 3.5 are early v0.1.0 designs, not the current implementation contract. 0.1.x actually
+> uses the open dictionaries `search.adapters.<id>` / `fetch.adapters.<id>`; secrets are written only to DSH
+> credentials, and probe/preview do not accept draft secrets either. When adding an adapter, follow
+> `AdapterManifest` / `SearchAdapter` / `FetchAdapter` in `src/core/types.ts` and
+> `src/search/adapters/searxng/*`; the runtime layering in this section is no longer an implementation basis.
 
 ```ts
 import type { Volatile } from '@deepseek-ai/cordis'
@@ -361,7 +361,7 @@ export interface SearchSection {
   adapter: string
   maxResults: number
   runtime: SearchRuntime
-  /** 开放字典：key = adapter id，value = adapter 自己的配置 */
+  /** Open dictionary: key = adapter id, value = adapter's own config */
   adapters: Record<string, Record<string, unknown>>
 }
 
@@ -403,7 +403,7 @@ export interface StoredConfig {
   activation: ActivationConfig
 }
 
-/** Host 插件实际收到的类型：每个 section 都是 Volatile 引用。 */
+/** Type actually received by the Host plugin: each section is a Volatile reference. */
 export interface Config {
   search: Volatile<SearchSection>
   fetch: Volatile<FetchSection>
@@ -412,31 +412,31 @@ export interface Config {
 }
 ```
 
-为什么把 `runtime` 和 `adapters` 分开：
+Why separate `runtime` and `adapters`:
 
-- 超时、重试、缓存、UA、代理是所有后端共有的，放 `runtime`，页面只写一份。
-- 实例、API key、引擎、语言、时间范围是后端特有的，放 `adapters.<id>`。
-- 新增后端不需要改 `runtime`，也不影响其他后端配置。
-- 切回旧后端时，旧配置还在，不会丢。
+- Timeout, retries, cache, UA, and proxy are common to all backends; put them in `runtime` and write them once on the page.
+- Instances, API keys, engines, language, and time range are backend-specific; put them in `adapters.<id>`.
+- Adding a backend does not change `runtime` and does not affect other backend configs.
+- When switching back to an old backend, the old config is still there and is not lost.
 
-### 2.7 UI 由 manifest 驱动
+### 2.7 UI driven by manifest
 
-设置页不写死 SearXNG 字段。它做三件事：
+The settings page does not hardcode SearXNG fields. It does three things:
 
-1. 拉取 `/adapters`，渲染 provider picker。
-2. 根据 `manifest.groups` + `manifest.fields` 渲染通用表单。
-3. 根据 `manifest.secretRefs` 渲染密码框，写入 DSH credentials。
+1. Fetch `/adapters` and render the provider picker.
+2. Render the generic form from `manifest.groups` + `manifest.fields`.
+3. Render password fields from `manifest.secretRefs` and write to DSH credentials.
 
-新增一个 adapter 只需要：
+Adding an adapter only requires:
 
 ```ts
 manifest: {
   id: 'exa',
   label: 'Exa',
-  groups: [{ id: 'main', label: '连接' }],
+  groups: [{ id: 'main', label: 'Connection' }],
   fields: [
-    { kind: 'url', key: 'baseURL', label: 'API 地址', group: 'main' },
-    { kind: 'select', key: 'searchType', label: '搜索类型', options: [...] },
+    { kind: 'url', key: 'baseURL', label: 'API URL', group: 'main' },
+    { kind: 'select', key: 'searchType', label: 'Search type', options: [...] },
   ],
   secretRefs: [{ key: 'apiKey', ref: 'EXA_API_KEY', label: 'Exa API Key', group: 'main' }],
   defaults: { baseURL: 'https://api.exa.ai', searchType: 'auto' },
@@ -444,38 +444,38 @@ manifest: {
 }
 ```
 
-设置页不需要改一行 React。
+The settings page does not need to change a single line of React.
 
-**文案限制**：manifest 的 `label` / `description` / `groups[].label` / `options[].label` 都是展示字符串。内置 adapter 由核心中英文字典按 `adapter.<id>.<key>` 解析；外部 adapter 在 v0.1.0 按 manifest 原文显示，不承诺 adapter 级 i18n。后续可以在 manifest 加 `i18n` 字段，不破坏 v1。
+**Copy limitation**: manifest `label` / `description` / `groups[].label` / `options[].label` are display strings. Built-in adapters are resolved by the core English/Chinese dictionary via `adapter.<id>.<key>`; external adapters are shown verbatim from the manifest in v0.1.0, with no adapter-level i18n promise. An `i18n` field can be added to the manifest later without breaking v1.
 
-### 2.8 失败、版本与兼容
+### 2.8 Failures, versions, and compatibility
 
-| 情况 | 行为 |
+| Case | Behavior |
 |---|---|
-| adapter contract 版本不匹配 | 注册失败，记录错误；页面标记“不兼容” |
-| adapter id 重复 | 注册失败，记录错误；内置优先 |
-| adapter 未安装但配置存在 | 页面显示“未安装配置”；搜索报 `ADAPTER_NOT_INSTALLED` |
-| adapter 配置校验失败 | `available()` 返回 false；状态/测试显示字段错误 |
-| adapter 抛异常 | dispatcher 转成 `WebError`，code 前缀 `ADAPTER_`，保留 cause |
-| adapter 卡住 | dispatcher 传 `signal`；核心不额外包一层无界等待 |
-| manifest 不可序列化 | 注册时校验，失败并记录 |
-| 多个核心实例 | 不支持；`ctx.searchTools` 服务唯一 |
+| Adapter contract version mismatch | Registration fails, error recorded; page marks "Incompatible" |
+| Duplicate adapter id | Registration fails, error recorded; built-in wins |
+| Adapter not installed but config exists | Page shows "Uninstalled config"; search reports `ADAPTER_NOT_INSTALLED` |
+| Adapter config validation fails | `available()` returns false; status/test shows field errors |
+| Adapter throws | Dispatcher converts to `WebError`, code prefix `ADAPTER_`, cause preserved |
+| Adapter hangs | Dispatcher passes `signal`; the core does not add another unbounded wait layer |
+| Manifest not serializable | Checked at registration; fails and is recorded |
+| Multiple core instances | Not supported; the `ctx.searchTools` service is unique |
 
 ---
 
-## 3. 配置与 YAML
+## 3. Config and YAML
 
-### 3.1 存储位置
+### 3.1 Storage location
 
-唯一真源：当前 profile 的 `cordis.patch.yml`，由 DSH `settings` + `config-editor` 原子写，保留注释，权限 `0600`。
+Single source of truth: the current profile's `cordis.patch.yml`, atomically written by DSH `settings` + `config-editor`, preserving comments, permissions `0600`.
 
 ```text
 $DSH_HOME/profiles/<profile>/cordis.patch.yml
 ```
 
-页面是唯一编辑器；用户不需要打开这个文件。密钥不进这里。
+The page is the only editor; users do not need to open this file. Secrets do not go here.
 
-### 3.2 YAML 示例
+### 3.2 YAML example
 
 ```yaml
 - id: dsh-search-tools
@@ -544,13 +544,13 @@ $DSH_HOME/profiles/<profile>/cordis.patch.yml
       previousFetchProvider: http
 ```
 
-未来加 Exa：
+Future Exa addition:
 
 ```yaml
 search:
   adapter: exa
   adapters:
-    searxng: { ... }   # 保留，切回时不丢
+    searxng: { ... }   # keep it; not lost when switching back
     exa:
       baseURL: https://api.exa.ai
       searchType: auto
@@ -609,42 +609,42 @@ export const Config = z.object({
 })
 ```
 
-说明：
+Notes:
 
-- `adapters` 是 `z.dict(z.any())`，因为外部 adapter 的字段在核心编译期未知。
-- 页面用 manifest 做字段级校验；Host 用 adapter 的 `validate()` 做保存/探测前校验。
-- `Config` 的 section 整体 `.volatile()`，所以页面可编辑任意字段，保存后热生效。
-- `adapters` 里不允许放 secret；secret 走 credentials。
+- `adapters` is `z.dict(z.any())`, because external adapter fields are unknown at core compile time.
+- The page uses the manifest for field-level validation; the Host uses the adapter's `validate()` before save/probe.
+- `Config` sections are entirely `.volatile()`, so the page can edit any field and it takes effect hot after save.
+- Secrets are not allowed inside `adapters`; secrets go through credentials.
 
-### 3.4 默认值
+### 3.4 Defaults
 
-| 字段 | 默认 | 理由 |
+| Field | Default | Reason |
 |---|---|---|
-| `search.enabled` | `true` | 装了就用；没 adapter 时不可用但不影响加载 |
-| `search.adapter` | `'searxng'` | v0.1.0 唯一的搜索 adapter |
-| `search.maxResults` | `10` | 内置工具默认 8，留余量 |
-| `search.runtime.requestTimeoutMs` | `12000` | 单次 |
-| `search.runtime.deadlineMs` | `45000` | 总预算 |
-| `search.runtime.retries` | `1` | 每个实例额外一次 |
-| `search.runtime.cacheTtlMs` | `300000` | 5 分钟 |
-| `search.runtime.cacheMaxEntries` | `200` | 单进程 |
-| `search.runtime.proxy` | `''` | 直连 |
-| `fetch.enabled` | `true` | 注册 fetch dispatcher |
-| `fetch.adapter` | `'readable-http'` | v0.1.0 唯一的 fetch adapter |
-| `fetch.runtime.timeoutMs` | `20000` | 给内置 30s 留余量 |
-| `fetch.runtime.maxResponseBytes` | `5000000` | 与内置一致 |
-| `fetch.runtime.maxBodyChars` | `2000000` | Readability 需要完整 HTML |
-| `research.enabled` | `true` | 完整功能 |
-| `research.maxResults` | `8` | 与内置搜索一致 |
-| `research.defaultFetchTop` | `3` | 默认 3 页 |
-| `research.maxCharsPerPage` | `12000` | 单页上限 |
-| `research.maxTotalChars` | `40000` | 总上限 |
-| `research.concurrency` | `3` | 尊重站点 |
-| `research.timeoutMs` | `120000` | 搜索 + 抓取 |
+| `search.enabled` | `true` | Use it when installed; unavailable without an adapter but does not affect loading |
+| `search.adapter` | `'searxng'` | The only search adapter in v0.1.0 |
+| `search.maxResults` | `10` | Built-in tool defaults to 8; leave margin |
+| `search.runtime.requestTimeoutMs` | `12000` | Per request |
+| `search.runtime.deadlineMs` | `45000` | Total budget |
+| `search.runtime.retries` | `1` | One extra attempt per instance |
+| `search.runtime.cacheTtlMs` | `300000` | 5 minutes |
+| `search.runtime.cacheMaxEntries` | `200` | Per process |
+| `search.runtime.proxy` | `''` | Direct connection |
+| `fetch.enabled` | `true` | Register the fetch dispatcher |
+| `fetch.adapter` | `'readable-http'` | The only fetch adapter in v0.1.0 |
+| `fetch.runtime.timeoutMs` | `20000` | Leave margin for the built-in 30s |
+| `fetch.runtime.maxResponseBytes` | `5000000` | Same as built-in |
+| `fetch.runtime.maxBodyChars` | `2000000` | Readability needs the full HTML |
+| `research.enabled` | `true` | Full functionality |
+| `research.maxResults` | `8` | Same as built-in search |
+| `research.defaultFetchTop` | `3` | Default 3 pages |
+| `research.maxCharsPerPage` | `12000` | Per-page cap |
+| `research.maxTotalChars` | `40000` | Total cap |
+| `research.concurrency` | `3` | Respect sites |
+| `research.timeoutMs` | `120000` | Search + fetch |
 
-SearXNG adapter 自己的默认值：
+SearXNG adapter's own defaults:
 
-| 字段 | 默认 |
+| Field | Default |
 |---|---|
 | `instances` | `[]` |
 | `auth.type` | `'none'` |
@@ -659,31 +659,31 @@ SearXNG adapter 自己的默认值：
 | `format` | `'auto'` |
 | `includeDomains` / `excludeDomains` | `[]` |
 
-### 3.5 密钥
+### 3.5 Secrets
 
-| adapter | 引用 | 内容 |
+| adapter | Ref | Content |
 |---|---|---|
 | `searxng` | `SEARXNG_TOKEN` | Bearer token |
-| `searxng` | `SEARXNG_BASIC_AUTH` | `username:password`（按第一个冒号分割） |
-| 未来 Exa | `EXA_API_KEY` | API key |
-| 未来 Tavily | `TAVILY_API_KEY` | API key |
+| `searxng` | `SEARXNG_BASIC_AUTH` | `username:password` (split at the first colon) |
+| Future Exa | `EXA_API_KEY` | API key |
+| Future Tavily | `TAVILY_API_KEY` | API key |
 
-- adapter manifest 声明 `secretRefs`；页面渲染密码框，写入 `remote.credentials.set`。
-- Host 侧 `resolveSecret(ref)` 优先 `ctx.credentials.resolve(ref)`，没有 credentials 服务时回退 `process.env[ref]`。
-- YAML 里只出现 `auth.type`，没有 token/password。
-- 页面只显示 `已配置 / 未配置 / 来源 / 是否可写`，不回显值。
-- 测试时允许把草稿 secret 放进请求体，仅用于本次测试，不落盘、不日志。
-- 非 loopback 的 `http:` 页面显示“不要在此输入 token”；远程部署必须 HTTPS。
+- The adapter manifest declares `secretRefs`; the page renders password fields and writes via `remote.credentials.set`.
+- Host-side `resolveSecret(ref)` prefers `ctx.credentials.resolve(ref)`, falling back to `process.env[ref]` when no credentials service exists.
+- YAML only contains `auth.type`, no token/password.
+- The page only shows `configured / not configured / source / writable`, never echoes the value.
+- Tests may put draft secrets into the request body for that test only; they are not persisted or logged.
+- A non-loopback `http:` page shows "Do not enter a token here"; remote deployment must use HTTPS.
 
-### 3.6 校验、diff、冲突
+### 3.6 Validation, diff, conflicts
 
-**校验分两层：**
+**Validation has two layers:**
 
-1. 核心：`enabled`、`adapter` 存在、`runtime` 数值范围、`adapters` 是对象、`research` 跨字段。
-2. adapter：`manifest.fields` 的 required/范围/枚举 + adapter 自己的 `validate()`（例如 URL、重复实例、auth 类型）。
-3. 页面把两层错误映射到字段路径，阻止保存；Host 在 probe/搜索前再校验一次。
+1. Core: `enabled`, `adapter` exists, `runtime` numeric ranges, `adapters` is an object, `research` cross-field.
+2. Adapter: `manifest.fields` required/range/enum + the adapter's own `validate()` (e.g. URL, duplicate instances, auth type).
+3. The page maps both layers' errors to field paths and blocks saving; the Host validates again before probe/search.
 
-**保存：**
+**Save:**
 
 ```ts
 const ops: SettingsPathOp[] = []
@@ -697,16 +697,16 @@ for (const section of ['search', 'fetch', 'research', 'activation'] as const) {
 await form.mutate(ops, revision)
 ```
 
-- 与 base 相同 → unset，回到默认/部署值。
-- 与 current 相同 → 不发操作。
-- 保留未知字段：`mergeSection` 把 draft 覆盖到 current 上，避免升级后丢掉未来 adapter 的配置。
-- 一次 `mutate` 原子提交；revision 不匹配整批拒绝。
-- 冲突时保留草稿，提示“配置已在别处修改”；用户重新加载后再保存。
-- 不做“强制覆盖”。
+- Same as base -> unset, return to default/deployment value.
+- Same as current -> emit no operation.
+- Preserve unknown fields: `mergeSection` overlays draft onto current so future adapter config is not lost after upgrade.
+- One `mutate` commits atomically; a revision mismatch rejects the whole batch.
+- On conflict, keep the draft and show "Config was modified elsewhere"; the user reloads and saves again.
+- Do not do "force overwrite".
 
 ---
 
-## 4. 搜索适配器框架
+## 4. Search adapter framework
 
 ### 4.1 SearchDispatcher
 
@@ -738,86 +738,86 @@ export class SearchDispatcher implements WebSearchProvider {
 }
 ```
 
-- `providerFor(adapter)` 缓存每个 adapter 的 provider 实例，避免每次搜索重建缓存；缓存 key 用 adapter 对象（或 `id + 注册代际`），adapter 重新注册/HMR 后重建 provider，不能继续跑旧代码。
-- 传 `create(ctx, () => this.adapterConfig(this.readConfig()))`，provider 每次操作读当前 config。
-- adapter id 切换时旧 provider 保留在 map 里，切回时复用；dispose 时一起清理。
-- `available()` 不发起网络请求，只做本地校验。
-- 错误 code 前缀 `ADAPTER_`，保留 cause；页面映射成中文。
+- `providerFor(adapter)` caches a provider instance per adapter to avoid rebuilding cache on every search; the cache key is the adapter object (or `id + registration generation`); after adapter re-registration/HMR the provider is rebuilt and must not keep running old code.
+- Pass `create(ctx, () => this.adapterConfig(this.readConfig()))`; the provider reads current config on every operation.
+- When the adapter id switches, the old provider stays in the map and is reused when switching back; both are cleaned up on dispose.
+- `available()` makes no network request, only local validation.
+- Error code prefix `ADAPTER_`, cause preserved; the page maps to Chinese.
 
-### 4.2 抓取 dispatcher
+### 4.2 Fetch dispatcher
 
-`FetchDispatcher` 同理：
+`FetchDispatcher` is analogous:
 
-- id：`dsh-search-tools-fetch`。
-- `available()`：`fetch.enabled && adapter 存在 && validate 通过 && provider.available()`。
-- `fetch()`：委派给 adapter provider。
-- 抓取 adapter 的 `WebFetchProvider` 复用 `HttpFetchProvider` 等安全实现。
+- id: `dsh-search-tools-fetch`.
+- `available()`: `fetch.enabled && adapter exists && validate passes && provider.available()`.
+- `fetch()`: delegate to the adapter provider.
+- The fetch adapter's `WebFetchProvider` reuses safe implementations such as `HttpFetchProvider`.
 
-### 4.3 生命周期
+### 4.3 Lifecycle
 
 ```text
-核心 apply
-  → 创建 registry
-  → 注册内置 searxng / readable-http
-  → 创建 dispatcher，注册到 ctx.web
-  → 监听 loader/volatile-update：
-       - adapter id 变了：providerFor 新 adapter
-       - config 变了：provider 的 getConfig() 自动读到新值
-       - research.enabled 变了：注册/注销 web_research
-  → 注册 settings page / routes
-  → dispose：dispose provider、disposer、routes
+Core apply
+  -> create registry
+  -> register built-in searxng / readable-http
+  -> create dispatchers, register with ctx.web
+  -> listen to loader/volatile-update:
+       - adapter id changed: providerFor the new adapter
+       - config changed: the provider's getConfig() reads new values automatically
+       - research.enabled changed: register/unregister web_research
+  -> register settings page / routes
+  -> dispose: dispose provider, disposer, routes
 ```
 
-- adapter 的 provider 实例由 dispatcher 持有；adapter 包卸载时 registry 移除，dispatcher 的 `available()` 变 false。
-- 外部 adapter 注册/注销发出 `searchTools/changed`；dispatcher 不需要重建，`available()` 每次读 registry。
-- in-flight 请求继续用旧 provider；新请求走新 adapter。这是可接受的切换语义。
+- The adapter's provider instance is held by the dispatcher; when an adapter package unloads, the registry removes it and the dispatcher's `available()` becomes false.
+- External adapter registration/unregistration emits `searchTools/changed`; the dispatcher need not rebuild, `available()` reads the registry each time.
+- In-flight requests continue with the old provider; new requests use the new adapter. This is acceptable switch semantics.
 
-### 4.4 探测与缓存
+### 4.4 Probe and cache
 
-**统一 probe 路由**：
+**Unified probe route**:
 
 ```text
 POST /api/dsh-search-tools/probe
 { "kind": "search", "adapterId": "searxng", "config": {...}, "secretDrafts": {...} }
 ```
 
-- 核心找到 adapter，合并 defaults，调用 `adapter.probe`。
-- 没有 `probe` 的 adapter 返回 `{ ok: true, details: { skipped: true } }`，页面显示“该适配器不支持连接测试”。
-- probe 结果 `suggestions` 用于填充 tags 字段（例如 engines/categories）。
-- 不写缓存、不写配置、不记录 secret。
+- The core finds the adapter, merges defaults, and calls `adapter.probe`.
+- An adapter without `probe` returns `{ ok: true, details: { skipped: true } }`; the page shows "This adapter does not support connection testing".
+- Probe result `suggestions` fills tags fields (e.g. engines/categories).
+- No cache writes, no config writes, no secret logging.
 
-**缓存**：
+**Cache**:
 
-- 缓存归 adapter 所有（例如 SearXNG 的 LRU）。
-- adapter provider 可选实现 `stats()` / `clear()`；dispatcher 转发给 `/status` 和 `/cache/clear`。
-- 核心不做跨 adapter 的统一缓存，避免语义混乱。
+- Cache is owned by the adapter (e.g. SearXNG's LRU).
+- An adapter provider may optionally implement `stats()` / `clear()`; the dispatcher forwards to `/status` and `/cache/clear`.
+- The core does not provide a cross-adapter unified cache, to avoid semantic confusion.
 
 ### 4.5 SearXNG adapter
 
-#### manifest 字段
+#### manifest fields
 
-| group | fields | 类型 |
+| group | fields | type |
 |---|---|---|
-| 实例 | `instances` | list：`url`(url)、`label`(text)、`enabled`(boolean) |
-| 认证 | `auth.type` | select：none/bearer/basic |
-| 行为 | `engines` | tags，probe suggestions |
-| 行为 | `categories` | tags，probe suggestions |
-| 行为 | `language` | text/select |
-| 行为 | `safesearch` | select 0/1/2 |
-| 行为 | `timeRange` | select ''/day/week/month/year |
-| 行为 | `pages` | number 1–3 |
-| 行为 | `strategy` | select ordered/round-robin |
-| 行为 | `method` | select GET/POST |
-| 行为 | `format` | select auto/json/html |
-| 过滤 | `includeDomains` | tags |
-| 过滤 | `excludeDomains` | tags |
+| Instances | `instances` | list: `url`(url), `label`(text), `enabled`(boolean) |
+| Auth | `auth.type` | select: none/bearer/basic |
+| Behavior | `engines` | tags, probe suggestions |
+| Behavior | `categories` | tags, probe suggestions |
+| Behavior | `language` | text/select |
+| Behavior | `safesearch` | select 0/1/2 |
+| Behavior | `timeRange` | select ''/day/week/month/year |
+| Behavior | `pages` | number 1-3 |
+| Behavior | `strategy` | select ordered/round-robin |
+| Behavior | `method` | select GET/POST |
+| Behavior | `format` | select auto/json/html |
+| Filtering | `includeDomains` | tags |
+| Filtering | `excludeDomains` | tags |
 
-secretRefs：
+secretRefs: 
 
-- `SEARXNG_TOKEN`，visibleWhen `auth.type in ['bearer']`
-- `SEARXNG_BASIC_AUTH`，visibleWhen `auth.type in ['basic']`
+- `SEARXNG_TOKEN`, visibleWhen `auth.type in ['bearer']`
+- `SEARXNG_BASIC_AUTH`, visibleWhen `auth.type in ['basic']`
 
-capabilities：
+capabilities: 
 
 ```ts
 {
@@ -827,51 +827,51 @@ capabilities：
 }
 ```
 
-#### 请求
+#### Request
 
 ```text
 GET  <instance>/search?q=...&format=json&categories=general&language=zh-CN&safesearch=1&time_range=year&pageno=1
-POST <instance>/search   （method=POST，body application/x-www-form-urlencoded）
+POST <instance>/search   (method=POST, body application/x-www-form-urlencoded)
 ```
 
-- `q`：原始查询。
-- `format`：`auto` 先 JSON；`json` 只 JSON；`html` 直接 HTML。
-- `categories` / `engines`：数组逗号拼接；空数组省略。
-- `language`：`all` 或具体语言。
-- `safesearch`：0/1/2。
-- `time_range`：仅非空发送。
-- `pageno`：`pages` >1 时循环 1..pages，合并去重。
-- 不发送 `fetch_count` / `fetch_mode`。
+- `q`: raw query.
+- `format`: `auto` tries JSON first; `json` JSON only; `html` direct HTML.
+- `categories` / `engines`: arrays joined by commas; empty arrays omitted.
+- `language`: `all` or a specific language.
+- `safesearch`: 0/1/2.
+- `time_range`: sent only when non-empty.
+- `pageno`: when `pages` > 1, loop 1..pages and merge/dedupe.
+- Do not send `fetch_count` / `fetch_mode`.
 
-#### 认证
+#### Authentication
 
-- bearer：`Authorization: Bearer <token>`。
-- basic：`Authorization: Basic base64(user:pass)`。
-- `redirect: 'error'`，避免 token 被跨源重定向带走。
-- 错误消息只出现 host，不出现 token/query。
+- bearer: `Authorization: Bearer <token>`.
+- basic: `Authorization: Basic base64(user:pass)`.
+- `redirect: 'error'` to avoid tokens being carried across cross-origin redirects.
+- Error messages contain only the host, never token/query.
 
-#### JSON 解析
+#### JSON parsing
 
-映射 `url/title/content/publishedDate/published_date` → `WebSearchSource`；`answers[]` 与 `infoboxes[].content` 合并成 `content`；`engine/score` 不输出。
+Map `url/title/content/publishedDate/published_date` -> `WebSearchSource`; merge `answers[]` and `infoboxes[].content` into `content`; do not output `engine/score`.
 
-去重：
+Deduplication:
 
-- `normalize-url`：去 `utm_*`/`gclid`、fragment、默认端口，统一协议/主机大小写。
-- 重复 URL 保留第一条，合并更长 snippet / 更完整 `publishedAt`。
-- 过滤非 http(s)、空 URL、`javascript:`、`mailto:`。
-- `includeDomains` / `excludeDomains` 后缀匹配；`example.com` 匹配 `www.example.com`，不匹配 `notexample.com`。
+- `normalize-url`: strip `utm_*`/`gclid`, fragment, default ports; normalize scheme/host case.
+- For duplicate URLs keep the first, merging longer snippet / more complete `publishedAt`.
+- Filter non-http(s), empty URLs, `javascript:`, `mailto:`.
+- `includeDomains` / `excludeDomains` suffix match; `example.com` matches `www.example.com`, not `notexample.com`.
 
-#### HTML 回退
+#### HTML fallback
 
-`format=auto` 时：
+When `format=auto`:
 
-1. 请求 JSON；成功则用 JSON。
-2. 响应 HTML / JSON 解析失败 / 404 → cheerio 解析 HTML。
-3. 401/403 不降级（认证问题）。
-4. HTML 解析不到结果 → 该实例失败，尝试下一个。
-5. 所有实例失败才抛 `SEARXNG_BAD_RESPONSE`。
+1. Request JSON; use JSON on success.
+2. HTML response / JSON parse failure / 404 -> parse HTML with cheerio.
+3. 401/403 do not downgrade (auth issue).
+4. HTML parses no results -> that instance fails; try the next.
+5. Throw `SEARXNG_BAD_RESPONSE` only when all instances fail.
 
-选择器：
+Selectors:
 
 ```ts
 const resultSelectors = ['article.result', '#urls .result', '.result']
@@ -880,9 +880,9 @@ const snippetSelectors = ['.content', 'p.content', '.result-content']
 const urlSelectors = ['a.url_header[href]', 'h3 a[href]', 'a[href]']
 ```
 
-新增主题先加 fixture 再改选择器。
+Add a fixture before changing selectors for a new theme.
 
-#### 多实例、重试、预算
+#### Multiple instances, retries, budget
 
 ```text
 for instance in order:
@@ -895,57 +895,57 @@ for instance in order:
 throw last error
 ```
 
-- `strategy=ordered` / `round-robin`。
-- 总预算 `deadlineMs` 用 `AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)])`。
-- 单次 `requestTimeoutMs`。
-- 只对 429/5xx/连接错误/超时重试。
-- 429/503 读 `Retry-After`，不超过剩余预算。
-- 退避 `min(500ms * 2^attempt + jitter, 5000ms)`。
-- 所有实例失败时，错误包含每个 host + 最后错误类别，不含 token。
+- `strategy=ordered` / `round-robin`.
+- Total budget `deadlineMs` uses `AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)])`.
+- Per-request `requestTimeoutMs`.
+- Retry only 429/5xx/connection errors/timeouts.
+- 429/503 read `Retry-After`, never exceeding remaining budget.
+- Backoff `min(500ms * 2^attempt + jitter, 5000ms)`.
+- When all instances fail, the error includes each host + last error class, without tokens.
 
-#### 缓存
+#### Cache
 
-- LRU：`max = cacheMaxEntries`，`ttl = cacheTtlMs`。
-- key：query + maxResults + engines + categories + language + safesearch + timeRange + pages + strategy + instances + method + format + include/exclude。
-- 只缓存成功结果（包括空结果）。
-- 提供 `stats()` / `clear()` 给核心路由。
+- LRU: `max = cacheMaxEntries`, `ttl = cacheTtlMs`.
+- key: query + maxResults + engines + categories + language + safesearch + timeRange + pages + strategy + instances + method + format + include/exclude.
+- Cache only successful results (including empty results).
+- Provide `stats()` / `clear()` to the core routes.
 
 #### probe
 
-1. `GET <instance>/config`，带认证，超时 8s，`redirect:'error'`。
-2. 2xx JSON：解析 version/engines/categories，返回 suggestions。
-3. 非 JSON/404：用 `/search?q=test&format=json` 探测 JSON；HTML 200 视为可达但 JSON 关闭。
-4. 401/403 → `SEARXNG_AUTH`；超时/网络 → `SEARXNG_ALL_FAILED`。
-5. 不回显 token；错误只带 host。
+#### probe
+1. `GET <instance>/config` with auth, timeout 8s, `redirect:'error'`.
+2. 2xx JSON: parse version/engines/categories, return suggestions.
+3. Non-JSON/404: probe JSON with `/search?q=test&format=json`; HTML 200 counts as reachable but JSON disabled.
+4. 401/403 -> `SEARXNG_AUTH`; timeout/network -> `SEARXNG_ALL_FAILED`.
 
 ---
 
-## 5. 抓取适配器框架
+## 5. Fetch adapter framework
 
 ### 5.1 FetchDispatcher
 
-与搜索 dispatcher 同构：
+Isomorphic to the search dispatcher:
 
-- id：`dsh-search-tools-fetch`。
-- 选择 `fetch.adapter`。
-- `available()` 本地校验。
-- `fetch()` 委派给 adapter provider。
-- 缓存/统计可选。
+- id: `dsh-search-tools-fetch`.
+- Select `fetch.adapter`.
+- `available()` local validation.
+- `fetch()` delegates to the adapter provider.
+- Cache/stats optional.
 
 ### 5.2 `readable-http` adapter
 
-manifest：
+manifest: 
 
-| group | fields | 类型 |
+| group | fields | type |
 |---|---|---|
 | Readability | `readability` | boolean |
-| Readability | `minArticleChars` | number 0–100000 |
-| Readability | `maxArticleChars` | number 1000–5000000 |
+| Readability | `minArticleChars` | number 0-100000 |
+| Readability | `maxArticleChars` | number 1000-5000000 |
 | Readability | `failOpen` | boolean |
 
-runtime 由核心提供：`timeoutMs`、`maxResponseBytes`、`maxBodyChars`、`maxRedirects`、`userAgent`。
+runtime is provided by the core: `timeoutMs`, `maxResponseBytes`, `maxBodyChars`, `maxRedirects`, `userAgent`.
 
-实现：
+Implementation:
 
 ```ts
 const inner = new HttpFetchProvider({
@@ -957,55 +957,55 @@ const inner = new HttpFetchProvider({
 })
 ```
 
-流水线：
+Pipeline:
 
 ```text
 inner.fetch(url)
-  → 非 2xx：原样返回
-  → text：原样返回
-  → html 且 readability=true：
-       html.length > maxBodyChars？→ 原样返回
+  -> non-2xx: return as-is
+  -> text: return as-is
+  -> html and readability=true:
+       html.length > maxBodyChars? -> return as-is
        JSDOM(html, { url })
        new Readability(document, { charThreshold: minArticleChars }).parse()
-       textContent.length >= minArticleChars？
-         → body = { kind:'html', content: article.content }（截到 maxArticleChars）
-         → 内容为空但 text 够长 → { kind:'text', content: textContent }
-       否则 → failOpen ? 原样 : 抛 WEB_FETCH_UNREADABLE
-  → 任何异常 → failOpen ? 原样 : 抛 WEB_FETCH_UNREADABLE
+       textContent.length >= minArticleChars?
+         -> body = { kind:'html', content: article.content } (clipped to maxArticleChars)
+         -> content empty but text long enough -> { kind:'text', content: textContent }
+        otherwise -> failOpen ? as-is : throw WEB_FETCH_UNREADABLE
+  -> any exception -> failOpen ? as-is : throw WEB_FETCH_UNREADABLE
 ```
 
-- 返回干净 HTML，让内置 `web_fetch` 的 turndown 保留结构。
-- 加 `data-dsh-readable="1"` 标记，`web_research` 跳过二次提取。
-- `linkedom` 懒加载；失败则原样透传并 warn 一次。**不要用 jsdom**：它的 `tr46` 依赖会调用 `createRequire(...).resolve.paths`，被 DSH 的 profile resolution hook 打断；linkedom 足够 Readability 使用，且安装体积小得多。
-- 内网地址由 `HttpFetchProvider` 的 SSRF 防护拒绝。
+- Return clean HTML so built-in `web_fetch` turndown keeps structure.
+- Add `data-dsh-readable="1"` marker so `web_research` skips second extraction.
+- `linkedom` is lazy-loaded; on failure pass through as-is and warn once. **Do not use jsdom**: its `tr46` dependency calls `createRequire(...).resolve.paths`, which DSH's profile resolution hook breaks; linkedom is sufficient for Readability and installs much smaller.
+- Intranet addresses are rejected by `HttpFetchProvider` SSRF protection.
 
-### 5.3 未来 fetch adapter（0.1.5 已实现 jina-reader）
+### 5.3 Future fetch adapters (0.1.5 implemented jina-reader)
 
-同一个 contract：
+The same contract:
 
-- `jina-reader`：API key + endpoint，返回 Markdown；0.1.5 已实现，详见附录 H。
-- `browser`：调用 DSH `browser-use`，不拥有浏览器；只作为可选 adapter。
-- `direct-http`：不做 Readability，只透传。
-- `pdf`：单独包，不混进核心。
+- `jina-reader`: API key + endpoint, returns Markdown; implemented in 0.1.5, see appendix H.
+- `browser`: calls DSH `browser-use`, does not own a browser; optional adapter only.
+- `direct-http`: no Readability, pass-through only.
+- `pdf`: separate package, not mixed into core.
 
-新增 fetch adapter 不需要改 `web.fetchProvider`，只改 `fetch.adapter`。
+Adding a fetch adapter does not change `web.fetchProvider`, only `fetch.adapter`.
 
 ---
 
-## 6. `web_research` 工具与卡片
+## 6. `web_research` tool and card
 
-### 6.1 工具参数
+### 6.1 Tool arguments
 
-| 参数 | 默认 | 范围 |
+| Argument | Default | Range |
 |---|---|---|
-| `query` | 必填 | 非空 |
-| `max_results` | `research.maxResults` | 1–max |
-| `fetch_top` | `research.defaultFetchTop` | 0–maxFetch |
-| `max_chars` | `research.maxCharsPerPage` | 1000–max |
+| `query` | required | non-empty |
+| `max_results` | `research.maxResults` | 1-max |
+| `fetch_top` | `research.defaultFetchTop` | 0-maxFetch |
+| `max_chars` | `research.maxCharsPerPage` | 1000-max |
 
-不提供 `time_range`：`ctx.web.search` 请求形状没有这个字段；时间过滤在 adapter 配置或 query 里。
+No `time_range`: `ctx.web.search` request shape has no such field; time filtering goes in adapter config or query.
 
-### 6.2 流水线
+### 6.2 Pipeline
 
 ```ts
 if (!config.research.enabled) throw new WebError('web_research is disabled', 'WEB_RESEARCH_DISABLED')
@@ -1027,30 +1027,30 @@ const fetched = await mapLimit(selected, config.research.concurrency, async (sou
 })
 ```
 
-- 单条失败不影响其他。
-- 总字符预算按顺序裁剪。
-- 取消转发 `exec.signal`。
-- 动态启停：`loader/volatile-update` 时注册/注销工具。
+- One failed item does not affect others.
+- Total character budget is clipped in order.
+- Cancellation forwards `exec.signal`.
+- Dynamic enable/disable: register/unregister the tool on `loader/volatile-update`.
 
-### 6.3 输出与卡片
+### 6.3 Output and card
 
-输出包含 `query`、`sources`、`fetched`、`truncated`；`presentationMeta` 只放紧凑数据（来源数、抓取成功/失败、域名、字符数），卡片从持久 meta 回放。
+Output contains `query`, `sources`, `fetched`, `truncated`; `presentationMeta` holds only compact data (source count, fetch successes/failures, domains, character counts), and the card replays from persisted meta.
 
-卡片：
+Card:
 
-- 运行中：query + “搜索中…”。
-- 完成：来源数、抓取成功/失败、域名 chips。
-- 展开：来源列表、抓取页面、失败原因。
-- 外部内容提示徽章。
-- 坏 meta 回退到一行 generic 展示。
+- Running: query + "Searching...".
+- Done: source count, fetch successes/failures, domain chips.
+- Expanded: source list, fetched pages, failure reasons.
+- External-content notice badge.
+- Bad meta falls back to a one-line generic display.
 
 ---
 
-## 7. 设置页
+## 7. Settings page
 
-### 7.1 入口
+### 7.1 Entry
 
-在设置弹框新增独立菜单：
+Add a separate menu in the settings dialog:
 
 ```ts
 ctx.slots.inject('settings.section', () =>
@@ -1063,181 +1063,181 @@ ctx.slots.inject('settings.section', () =>
   }, SettingsPage))
 ```
 
-- 菜单显示“搜索工具”。
-- 页面收到 owner 的 `close` 回调，可放“完成”按钮。
-- `settings.section` 没有 icon 字段，未知 id 回退通用齿轮；功能不受影响。
-- 插件详情页保留状态、接管警告和“去设置”；不保留第二份可编辑表单。
+- Menu shows "Search Tools".
+- The page receives the owner's `close` callback and can place a "Done" button.
+- `settings.section` has no icon field; unknown ids fall back to a generic gear; functionality is unaffected.
+- The plugin detail page keeps status, takeover warning, and "Go to settings"; it does not keep a second editable form.
 
-### 7.2 Provider picker + 通用渲染器
+### 7.2 Provider picker + generic renderer
 
-页面顶部：
+Top of the page:
 
 ```text
-搜索后端
-[ SearXNG ] [ Exa ] [ Tavily ] [ + 安装适配器 ]
-  已安装 / 已配置 / 未配置
+Search backend
+[ SearXNG ] [ Exa ] [ Tavily ] [ + Install adapter ]
+   installed / configured / not configured
 ```
 
-- 列表来自 `/adapters` + 内置 registry。
-- 选中 adapter 写入 draft `search.adapter`。
-- 切换时保留其他 adapter 的配置。
-- 未安装但 YAML 有配置的 adapter 显示“未安装配置”，可删除。
-- “刷新适配器”按钮重新拉取 manifest。
+- The list comes from `/adapters` + the built-in registry.
+- Selecting an adapter writes the draft `search.adapter`.
+- Switching keeps other adapters' configs.
+- An uninstalled adapter with YAML config shows "Uninstalled config" and can be deleted.
+- The "Refresh adapters" button refetches manifests.
 
-通用渲染器：
+Generic renderer:
 
-- 按 `manifest.groups` 分组。
-- 按 `manifest.fields` 渲染 `text/url/textarea/number/boolean/select/tags/list`。
-- 密码类输入只来自 `manifest.secretRefs`，不来自普通 `fields`；普通字段不允许承载密钥。
-- `visibleWhen` 条件显示。
-- `tags` 支持 probe suggestions。
-- `list` 支持添加/删除/上移/下移；SearXNG 实例用它。
-- `secretRefs` 渲染密码框 + 凭据状态 + 保存/清除。
-- 未知字段类型显示错误，提示升级插件。
+- Group by `manifest.groups`.
+- Render `text/url/textarea/number/boolean/select/tags/list` from `manifest.fields`.
+- Password-type inputs come only from `manifest.secretRefs`, not from normal `fields`; normal fields are not allowed to carry secrets.
+- `visibleWhen` conditional display.
+- `tags` supports probe suggestions.
+- `list` supports add/remove/move up/move down; SearXNG instances use it.
+- `secretRefs` renders password fields + credential state + save/clear.
+- Unknown field types show an error and prompt to upgrade the plugin.
 
-### 7.3 页签
+### 7.3 Tabs
 
-| 页签 | 内容 |
+| Tab | Content |
 |---|---|
-| 概览 | 当前 adapter、可用状态、接管开关、快速搜索/抓取测试、最近错误 |
-| 搜索 | provider picker、adapter 字段、通用 runtime（超时/重试/缓存/UA/代理）、测试 |
-| 抓取 | fetch provider picker、adapter 字段、通用 runtime、抓取预览 |
-| 研究 | 研究上限、并发、超时、工具提示词预览 |
-| 高级 | 缓存、诊断、YAML 路径、未安装 adapter 配置、恢复默认、接管警告 |
+| Overview | Current adapter, availability, takeover switches, quick search/fetch tests, recent errors |
+| Search | Provider picker, adapter fields, generic runtime (timeout/retry/cache/UA/proxy), test |
+| Fetch | Fetch provider picker, adapter fields, generic runtime, fetch preview |
+| Research | Research limits, concurrency, timeout, tool prompt preview |
+| Advanced | Cache, diagnostics, YAML path, uninstalled adapter config, restore defaults, takeover warning |
 
-### 7.4 测试与接管
+### 7.4 Tests and takeover
 
-- 实例/连接测试：`POST /probe`，body 带 `kind`、`adapterId`、草稿 config、secret drafts。
-- 搜索测试：`POST /search-preview`，返回通用 sources。
-- 抓取预览：`POST /fetch-preview`，返回 Markdown 预览。
-- 接管：
-  - 搜索开关：测试通过后写 `web.searchProvider = 'dsh-search-tools'`。
-  - 抓取开关：写 `web.fetchProvider = 'dsh-search-tools-fetch'`。
-  - 记录 previous provider 到 `activation`。
-  - 关闭时恢复 previous；空值则 unset。
-- 详情页 `plugins.detail.section` 显示接管警告 + “关闭接管”。
-- `plugins.bundle.activation` 启用后引导“去设置 → 搜索工具”。
+- Instance/connection test: `POST /probe`, body with `kind`, `adapterId`, draft config, secret drafts.
+- Search test: `POST /search-preview`, returns generic sources.
+- Fetch preview: `POST /fetch-preview`, returns a Markdown preview.
+- Takeover:
+  - Search switch: after the test passes, write `web.searchProvider = 'dsh-search-tools'`.
+  - Fetch switch: write `web.fetchProvider = 'dsh-search-tools-fetch'`.
+  - Record the previous provider in `activation`.
+  - On disabling, restore the previous; unset when empty.
+- The detail page `plugins.detail.section` shows the takeover warning + "Disable takeover".
+- After `plugins.bundle.activation` is enabled, guide "Go to Settings -> Search Tools".
 
-### 7.5 状态与可访问性
+### 7.5 Status and accessibility
 
-- 顶部状态：当前 adapter、实例/连接状态、缓存、最近错误。
-- 空状态：没有 adapter 配置时引导“选择 SearXNG → 添加实例 → 测试”。
-- 加载：骨架屏。
-- 只读：settings 被覆盖/不可写时禁用保存。
-- 冲突：保留草稿 + 重新加载。
-- 所有输入有 label；错误 `aria-invalid` + `role=status`；支持 `Cmd/Ctrl+S`。
-- 只用 `--dsw-*` token；深浅色、800px 窄屏手工验收。
+- Top status: current adapter, instance/connection status, cache, recent errors.
+- Empty state: when no adapter is configured, guide "Choose SearXNG -> Add instance -> Test".
+- Loading: skeleton.
+- Read-only: disable save when settings is overridden/unwritable.
+- Conflict: keep draft + reload.
+- All inputs have labels; errors use `aria-invalid` + `role=status`; support `Cmd/Ctrl+S`.
+- Use only `--dsw-*` tokens; manually verify light/dark and 800px narrow screens.
 
 ---
 
 ## 8. Host routes
 
-| 方法 | 路径 | 作用 |
+| Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/dsh-search-tools/status` | 当前 adapter、可用性、配置路径、缓存、凭据、最近错误 |
-| `GET` | `/api/dsh-search-tools/adapters` | 搜索/抓取 manifest 列表 |
-| `POST` | `/api/dsh-search-tools/probe` | 用草稿 config/secret 探测 adapter |
-| `POST` | `/api/dsh-search-tools/search-preview` | 用草稿 config 跑一次搜索 |
-| `POST` | `/api/dsh-search-tools/fetch-preview` | 用草稿 config 抓一个 URL |
-| `POST` | `/api/dsh-search-tools/cache/clear` | 清空当前 adapter 缓存 |
+| `GET` | `/api/dsh-search-tools/status` | Current adapter, availability, config path, cache, credentials, recent errors |
+| `GET` | `/api/dsh-search-tools/adapters` | Search/fetch manifest lists |
+| `POST` | `/api/dsh-search-tools/probe` | Probe adapter with draft config/secret |
+| `POST` | `/api/dsh-search-tools/search-preview` | Run one search with draft config |
+| `POST` | `/api/dsh-search-tools/fetch-preview` | Fetch one URL with draft config |
+| `POST` | `/api/dsh-search-tools/cache/clear` | Clear current adapter cache |
 
-认证与边界：
+Authentication and boundaries:
 
-- `ctx.inject(['webServer', 'connection'], ...)` 才注册；CLI profile 不受影响。
-- 每个 handler 先 `connection.requestRejection(req)`。
-- 方法/`application/json`/64 KiB 限制；错误统一 `{ code, message }`。
-- 不记录请求体；日志只记 adapter id、code、host、耗时。
-- `secretDrafts` 只允许所选 adapter 的 `manifest.secretRefs` 声明的 ref；其他 ref 一律拒绝，避免测试接口变成任意凭据读取口。
-- 非 loopback 的 HTTP 页面显示 token 警告；远程必须 HTTPS。
-- `probe` 允许用户显式配置的内网 SearXNG；`readable-http` 的 `fetch-preview` 受 DSH SSRF 防护，内网会被拒；`jina-reader` 只做公网目标预检，实际由 Reader 抓取，不能视为连接级 SSRF 防护。
-- 页面 fetch 用 `new URL('api/...', document.baseURI)`，兼容 `--public-url`。
+- Register only after `ctx.inject(['webServer', 'connection'], ...)`; CLI profiles are unaffected.
+- Every handler first calls `connection.requestRejection(req)`.
+- Method/`application/json`/64 KiB limits; errors uniformly `{ code, message }`.
+- Do not log request bodies; logs record only adapter id, code, host, and duration.
+- `secretDrafts` allows only refs declared in the selected adapter's `manifest.secretRefs`; all other refs are rejected, so the test endpoint cannot become an arbitrary credential reader.
+- Non-loopback HTTP pages show a token warning; remote must be HTTPS.
+- `probe` allows intranet SearXNG explicitly configured by the user; `readable-http` `fetch-preview` is subject to DSH SSRF protection and intranet is rejected; `jina-reader` only pre-checks public targets and the Reader fetches, so it cannot be treated as connection-level SSRF protection.
+- Page fetch uses `new URL('api/...', document.baseURI)`, compatible with `--public-url`.
 
 ---
 
-## 9. 工程结构、构建与发布
+## 9. Project structure, build, and release
 
-### 9.1 目录
+### 9.1 Directory
 
 ```text
 dsh-search-tools/
-├── package.json
-├── pnpm-lock.yaml
-├── tsconfig.json
-├── tsconfig.build.json
-├── tsconfig.client.json
-├── tsdown.config.ts
-├── vitest.config.ts
-├── cordis.patch.yml
-├── icon.svg
-├── locale/{en,zh}.json
-├── LICENSE
-├── README.md
-├── README.zh.md
-├── CHANGELOG.md
-├── SECURITY.md
-├── THIRD_PARTY_NOTICES.md
-├── tsdown.client.config.ts
-├── src/
-│   ├── index.ts                 # Host apply
-│   ├── config/
-│   │   ├── schema.ts
-│   │   ├── defaults.ts
-│   │   └── config.ts            # snapshot/validate
-│   ├── adapters/
-│   │   ├── types.ts             # contract
-│   │   ├── registry.ts          # ctx.searchTools
-│   │   ├── searxng/
-│   │   │   ├── adapter.ts
-│   │   │   ├── manifest.ts
-│   │   │   ├── client.ts
-│   │   │   ├── parse-json.ts
-│   │   │   ├── parse-html.ts
-│   │   │   └── probe.ts
-│   │   └── readable-http/
-│   │       ├── adapter.ts
-│   │       ├── manifest.ts
-│   │       └── readability.ts
-│   ├── providers/
-│   │   ├── search-dispatcher.ts
-│   │   └── fetch-dispatcher.ts
-│   ├── research/
-│   │   ├── tool.ts
-│   │   ├── pipeline.ts
-│   │   └── render.ts
-│   ├── host/
-│   │   ├── routes.ts
-│   │   ├── diagnostics.ts
-│   │   └── status.ts
-│   ├── shared/
-│   │   ├── validate.ts
-│   │   ├── diff.ts
-│   │   ├── form.ts              # manifest 表单纯逻辑
-│   │   ├── url.ts
-│   │   ├── limit.ts
-│   │   └── errors.ts
-│   └── client/
-│       ├── index.tsx            # settings.section / tool card
-│       ├── SettingsPage.tsx
-│       ├── ProviderPicker.tsx
-│       ├── ManifestForm.tsx
-│       ├── ResearchCard.tsx
-│       ├── api.ts
-│       ├── locales.ts
-│       └── styles.ts
-├── tests/
-│   ├── fixtures/
-│   ├── config.spec.ts
-│   ├── registry.spec.ts
-│   ├── dispatcher.spec.ts
-│   ├── searxng-adapter.spec.ts
-│   ├── fetch-adapter.spec.ts
-│   ├── research-tool.spec.ts
-│   ├── routes.spec.ts
-│   └── client/
-│       ├── settings-page.spec.tsx
-│       ├── manifest-form.spec.tsx
-│       └── research-card.spec.tsx
-└── .github/workflows/{ci,release}.yml
+|-- package.json
+|-- pnpm-lock.yaml
+|-- tsconfig.json
+|-- tsconfig.build.json
+|-- tsconfig.client.json
+|-- tsdown.config.ts
+|-- vitest.config.ts
+|-- cordis.patch.yml
+|-- icon.svg
+|-- locale/{en,zh}.json
+|-- LICENSE
+|-- README.md
+|-- README.zh.md
+|-- CHANGELOG.md
+|-- SECURITY.md
+|-- THIRD_PARTY_NOTICES.md
+|-- tsdown.client.config.ts
+|-- src/
+|   |-- index.ts                 # Host apply
+|   |-- config/
+|   |   |-- schema.ts
+|   |   |-- defaults.ts
+|   |   +-- config.ts            # snapshot/validate
+|   |-- adapters/
+|   |   |-- types.ts             # contract
+|   |   |-- registry.ts          # ctx.searchTools
+|   |   |-- searxng/
+|   |   |   |-- adapter.ts
+|   |   |   |-- manifest.ts
+|   |   |   |-- client.ts
+|   |   |   |-- parse-json.ts
+|   |   |   |-- parse-html.ts
+|   |   |   +-- probe.ts
+|   |   +-- readable-http/
+|   |       |-- adapter.ts
+|   |       |-- manifest.ts
+|   |       +-- readability.ts
+|   |-- providers/
+|   |   |-- search-dispatcher.ts
+|   |   +-- fetch-dispatcher.ts
+|   |-- research/
+|   |   |-- tool.ts
+|   |   |-- pipeline.ts
+|   |   +-- render.ts
+|   |-- host/
+|   |   |-- routes.ts
+|   |   |-- diagnostics.ts
+|   |   +-- status.ts
+|   |-- shared/
+|   |   |-- validate.ts
+|   |   |-- diff.ts
+|   |   |-- form.ts              # manifest form pure logic
+|   |   |-- url.ts
+|   |   |-- limit.ts
+|   |   +-- errors.ts
+|   +-- client/
+|       |-- index.tsx            # settings.section / tool card
+|       |-- SettingsPage.tsx
+|       |-- ProviderPicker.tsx
+|       |-- ManifestForm.tsx
+|       |-- ResearchCard.tsx
+|       |-- api.ts
+|       |-- locales.ts
+|       +-- styles.ts
+|-- tests/
+|   |-- fixtures/
+|   |-- config.spec.ts
+|   |-- registry.spec.ts
+|   |-- dispatcher.spec.ts
+|   |-- searxng-adapter.spec.ts
+|   |-- fetch-adapter.spec.ts
+|   |-- research-tool.spec.ts
+|   |-- routes.spec.ts
+|   +-- client/
+|       |-- settings-page.spec.tsx
+|       |-- manifest-form.spec.tsx
+|       +-- research-card.spec.tsx
++-- .github/workflows/{ci,release}.yml
 ```
 
 ### 9.2 `package.json`
@@ -1331,24 +1331,24 @@ dsh-search-tools/
 }
 ```
 
-说明：
+Notes:
 
-- 客户端类型包只做 devDependency，运行时由 DSH 平台模块表提供。
-- 外部 adapter 包用 `peerDependencies: { "dsh-search-tools": "^0.1.0" }`，并注入 `searchTools`。
-- `engines.dsh` 限定 `<0.3.0`；DSH preview API 变化时先跑适配层测试。
-- **实现骨架的版本口径**：npm `latest` 仍是旧的 `0.0.1-rc.1`，真正的 0.2.1 包挂在 `next`（`0.2.1-rc.2`）。实际 `package.json` 用 `0.2.1-rc.2`，并以它为准；`@deepseek-ai/dsh-invariants` 没有 0.2.1-rc.2，使用 `0.2.0-rc.2`。
+- Client type packages are devDependencies only; at runtime they are provided by the DSH platform module table.
+- External adapter packages use `peerDependencies: { "dsh-search-tools": "^0.1.0" }` and inject `searchTools`.
+- `engines.dsh` is constrained to `<0.3.0`; when DSH preview APIs change, run the adapter-layer tests first.
+- **Version wording for the implementation skeleton**: npm `latest` is still the old `0.0.1-rc.1`, and the real 0.2.1 packages are on `next` (`0.2.1-rc.2`). The actual `package.json` uses `0.2.1-rc.2` and that is authoritative; `@deepseek-ai/dsh-invariants` has no 0.2.1-rc.2, so use `0.2.0-rc.2`.
 
-### 9.3 构建
+### 9.3 Build
 
-- Host：tsdown ESM → `lib/index.js`；`tsc` → `lib/types`。
-- Client：`tsdown.client.config.ts` 复刻 lazy-CJS factory：
-  - `format: 'cjs'`，`platform: 'browser'`
-  - external：`react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives`、`@deepseek-ai/dsh-client-ui-slots`
-  - banner：`window.__ModuleLoader__.load({ id: "dsh-search-tools", factory: (require) => {`
-  - intro：`var module = { exports: {} }; var exports = module.exports;`
-  - footer：`return module.exports; } });`
-- CSS 用 `styles.ts` 字符串注入，避免 CSS Modules 构建链。
-- 构建后 Node smoke test：捕获 factory，执行，确认导出 `apply`。
+- Host: tsdown ESM -> `lib/index.js`; `tsc` -> `lib/types`.
+- Client: `tsdown.client.config.ts` reproduces the lazy-CJS factory:
+  - `format: 'cjs'`, `platform: 'browser'`
+  - external: `react`, `react/jsx-runtime`, `@deepseek-ai/dsh-client-ui-primitives`, `@deepseek-ai/dsh-client-ui-slots`
+  - banner: `window.__ModuleLoader__.load({ id: "dsh-search-tools", factory: (require) => {`
+  - intro: `var module = { exports: {} }; var exports = module.exports;`
+  - footer: `return module.exports; } });`
+- CSS is injected as a string through `styles.ts`, avoiding a CSS Modules build chain.
+- After build, a Node smoke test: capture the factory, execute it, confirm it exports `apply`.
 
 ### 9.4 `cordis.patch.yml`
 
@@ -1372,178 +1372,178 @@ dsh-search-tools/
           defaultFetchTop: 3
 ```
 
-- `id` 必须是 `dsh-search-tools`（设置页命名空间）。
-- `name` 必须是裸包名（客户端半侧挂载）。
-- 开发 overlay 也必须用同一个 `id`，否则 `settings.section` 找不到配置命名空间。
-- 不覆盖 `web` 行；接管由页面写入。
+- `id` must be `dsh-search-tools` (settings-page namespace).
+- `name` must be the bare package name (client half mount).
+- The development overlay must use the same `id`, otherwise `settings.section` cannot find the config namespace.
+- Do not override the `web` row; takeover is written by the page.
 
-### 9.5 安装与卸载
+### 9.5 Install and uninstall
 
-**用户主路径（无 CLI）**：
+**Main user path (no CLI)**:
 
-1. 侧栏「插件」→「添加插件」。
-2. 输入 `dsh-search-tools`。
-3. 安装 → 启用。
-4. 引导“去设置 → 搜索工具”。
-5. 配置 → 测试 → 接管。
+1. Sidebar "Plugins" -> "Add plugin".
+2. Enter `dsh-search-tools`.
+3. Install -> enable.
+4. Guide "Go to Settings -> Search Tools".
+5. Configure -> test -> take over.
 
-**卸载**：
+**Uninstall**:
 
-- 先在设置页关闭搜索/抓取接管。
-- 再卸载。
-- 如果忘记关闭，内置搜索会报 `WEB_PROVIDER_CONFIGURED_MISSING`；重新安装并关闭接管，或手工把 `web.searchProvider` 恢复为 `deepseek-official`。
-- 页面和详情页显示接管警告；不做 dispose 时自动写设置（避免 HMR 递归）。
+- First disable search/fetch takeover in the settings page.
+- Then uninstall.
+- If you forget, built-in search reports `WEB_PROVIDER_CONFIGURED_MISSING`; reinstall and disable takeover, or manually restore `web.searchProvider` to `deepseek-official`.
+- The page and detail page show a takeover warning; do not automatically write settings on dispose (to avoid HMR recursion).
 
 ---
 
-## 10. 测试与验收
+## 10. Tests and acceptance
 
-### 10.1 单元测试
+### 10.1 Unit tests
 
-| 模块 | 用例 |
+| Module | Cases |
 |---|---|
-| `registry` | 注册/注销；重复 id；contract version 不匹配；manifest 可序列化；disposer 清理 |
-| `config` | 默认值；`adapters` 字典；section volatile；snapshot |
-| `validate/diff` | 字段校验；与 base 相同 unset；未知字段保留；冲突 |
-| `dispatcher` | adapter 选择；未安装；配置无效；available；缓存实例复用；信号转发 |
-| `manifest-form` | 每种字段类型；visibleWhen；tags suggestions；list 增删排序；未知字段类型 |
-| `searxng-adapter` | JSON/HTML；auth；failover；round-robin；分页；过滤；缓存；probe |
-| `fetch-adapter` | Readability/回退；标记；SSRF 由 inner 覆盖；failOpen；Jina 公网目标守卫/协议映射/状态与超时 |
-| `research` | 部分失败；并发；字符预算；动态启停 |
-| `routes` | 认证；方法；content-type；body 限制；adapters/status/probe/search/fetch |
-| `apply` | 注册 dispatcher；外部 adapter 注册；dispose |
+| `registry` | register/unregister; duplicate id; contract version mismatch; manifest serializable; disposer cleanup |
+| `config` | defaults; `adapters` dictionary; section volatile; snapshot |
+| `validate/diff` | field validation; same as base unset; unknown fields preserved; conflict |
+| `dispatcher` | adapter selection; not installed; invalid config; available; cached instance reuse; signal forwarding |
+| `manifest-form` | every field type; visibleWhen; tags suggestions; list add/remove/order; unknown field type |
+| `searxng-adapter` | JSON/HTML; auth; failover; round-robin; pagination; filtering; cache; probe |
+| `fetch-adapter` | Readability/fallback; marker; SSRF covered by inner; failOpen; Jina public-target guard/protocol mapping/status and timeout |
+| `research` | partial failure; concurrency; character budget; dynamic enable/disable |
+| `routes` | auth; method; content-type; body limits; adapters/status/probe/search/fetch |
+| `apply` | register dispatchers; external adapter registration; dispose |
 
-### 10.2 客户端测试
+### 10.2 Client tests
 
-- `SettingsPage`：空状态；provider picker；切换 adapter 保留旧配置；保存 ops；冲突；只读。
-- `ManifestForm`：所有字段类型；条件字段；list；tags；未知类型。
-- `ResearchCard`：运行/完成/错误/坏 meta。
-- 可访问性：label、aria、键盘保存、状态播报。
+- `SettingsPage`: empty state; provider picker; switching adapter keeps old config; save ops; conflict; read-only.
+- `ManifestForm`: all field types; conditional fields; list; tags; unknown types.
+- `ResearchCard`: running/done/error/bad meta.
+- Accessibility: label, aria, keyboard save, status announcements.
 
-### 10.3 扩展性专项测试（Release Gate）
+### 10.3 Extensibility-specific tests (Release Gate)
 
-必须证明“加 adapter 不用改核心页面”：
+Must prove "adding an adapter does not require changing the core page":
 
-1. 在测试中注册一个 `fixture` search adapter：
-   - manifest 一个 `text` 字段；
-   - `create` 返回固定 sources；
-   - `probe` 返回固定 suggestions。
-2. 设置页的 provider picker 出现 `fixture`，字段自动渲染。
-3. 选择 `fixture`、保存、通过 `/search-preview` 得到固定结果。
-4. 不改 `SettingsPage.tsx` / `config.ts` / `search-dispatcher.ts`。
-5. 重复注册同一 id 报错；contract version=2 被拒。
-6. 外部 adapter 通过 `ctx.searchTools.registerSearchAdapter()` 注册后，`/adapters` 能看到。
+1. Register a `fixture` search adapter in tests:
+   - manifest with one `text` field;
+   - `create` returns fixed sources;
+   - `probe` returns fixed suggestions.
+2. The settings page provider picker shows `fixture`, and fields render automatically.
+3. Select `fixture`, save, and get fixed results via `/search-preview`.
+4. Do not change `SettingsPage.tsx` / `config.ts` / `search-dispatcher.ts`.
+5. Duplicate registration of the same id errors; contract version=2 is rejected.
+6. After registering an external adapter via `ctx.searchTools.registerSearchAdapter()`, `/adapters` can see it.
 
-### 10.4 手工验收
+### 10.4 Manual acceptance
 
-1. 干净 profile 安装 tarball；插件页显示。
-2. 设置弹框出现“搜索工具”菜单；打开页面。
-3. 选择 SearXNG；添加本地 mock 实例；测试；保存。
-4. 搜索测试/抓取预览成功。
-5. 接管内置 `web_search`/`web_fetch`；对话验证。
-6. `web_research` 返回 sources + 正文；卡片正常。
-7. YAML 中存在 `adapters.searxng`；`grep` 不到 token。
-8. 刷新/重启后配置保留。
-9. 切换到一个测试 fixture adapter（开发构建）；页面字段变化，核心页面未改。
-10. 关闭接管恢复默认；卸载警告可见。
+1. Install the tarball into a clean profile; the plugin page shows it.
+2. The settings dialog shows the "Search Tools" menu; open the page.
+3. Select SearXNG; add a local mock instance; test; save.
+4. Search test/fetch preview succeed.
+5. Take over built-in `web_search`/`web_fetch`; verify in conversation.
+6. `web_research` returns sources + bodies; card works.
+7. `adapters.searxng` exists in YAML; `grep` finds no token.
+8. Config persists after refresh/restart.
+9. Switch to a test fixture adapter (dev build); page fields change without core page changes.
+10. Disable takeover to restore defaults; uninstall warning is visible.
 
 ---
 
-## 11. 里程碑
+## 11. Milestones
 
-| 阶段 | 内容 | 工期 |
+| Phase | Content | Duration |
 |---|---|---|
-| **M0** | 客户端半侧 + 设置 section + registry + fixture adapter + YAML 保存 + adapters/status route | 3 天 |
-| M1 | 核心 Config/registry/dispatcher/生命周期 | 3 天 |
-| M2 | SearXNG adapter（manifest + client + probe + tests） | 3 天 |
-| M3 | fetch adapter 框架 + readable-http | 2 天 |
-| M4 | `web_research` + 卡片 | 3 天 |
-| M5 | Host routes（probe/search/fetch/status/adapters/cache） | 2 天 |
-| M6 | 设置页：provider picker + 通用表单 + 五页签 + 测试/接管/诊断 | 6 天 |
-| M7 | 打包/CI/README/Release | 3 天 |
-| **合计** | | **约 25 人日 / 5–6 周** |
+| **M0** | Client half + settings section + registry + fixture adapter + YAML save + adapters/status route | 3 days |
+| M1 | Core Config/registry/dispatcher/lifecycle | 3 days |
+| M2 | SearXNG adapter (manifest + client + probe + tests) | 3 days |
+| M3 | Fetch adapter framework + readable-http | 2 days |
+| M4 | `web_research` + card | 3 days |
+| M5 | Host routes (probe/search/fetch/status/adapters/cache) | 2 days |
+| M6 | Settings page: provider picker + generic form + five tabs + test/takeover/diagnostics | 6 days |
+| M7 | Packaging/CI/README/Release | 3 days |
+| **Total** | | **About 25 person-days / 5-6 weeks** |
 
-M0 是硬门槛：
+M0 is a hard gate:
 
-- 真实 DSH GUI 里设置弹框出现“搜索工具”。
-- 页面出现 fixture adapter。
-- 改一个字段保存到 YAML。
-- `/adapters` 和 `/status` 认证通过。
-- 任何一项失败，就停下来重估，不退回“只做 SearXNG 硬编码”的方案。
+- In the real DSH GUI, the settings dialog shows "Search Tools".
+- The page shows the fixture adapter.
+- Change one field and save it to YAML.
+- `/adapters` and `/status` pass authentication.
+- If any item fails, stop and re-evaluate; do not fall back to "hardcode only SearXNG".
 
 ---
 
-## 12. 风险
+## 12. Risks
 
-| 风险 | 影响 | 对策 |
+| Risk | Impact | Mitigation |
 |---|---|---|
-| 过度抽象 | 核心代码复杂、开发慢 | contract 只有 4 个成员；v0.1.0 只实现一个内置 adapter；fixture 测试证明够用 |
-| 通用表单表达力不足 | 某些后端要自定义 UI | v1 字段 DSL 覆盖常见；复杂 OAuth/交互后续用 adapter action 或独立设置页 |
-| 外部 adapter 质量参差 | 核心被拖垮 | contract version、manifest 校验、错误隔离、页面标记来源 |
-| adapter 配置保存时无 Host schema 校验 | 手改 YAML 可写坏 | 页面校验 + adapter `validate` + `available()` 拒绝；状态页显示 |
-| provider id 稳定但 adapter 切换失败 | 内置搜索报错 | 页面测试门槛；`available()` 变 false；错误可读 |
-| 停用/卸载后 `web.searchProvider` 悬空 | 内置搜索报错 | 详情页警告 + 关闭接管；README；不自动 dispose 写入 |
-| 第三方 adapter 包与核心版本不匹配 | 注册失败 | contract version + peer semver；日志/页面提示 |
-| DSH preview API 变化 | 页面/配置失效 | `engines.dsh` + 适配层 + CI 固定基线 |
-| `linkedom` 解析差异 | 个别页面提取不完整 | 懒加载；2MB 上限；可关 Readability；fixture 回归 |
-| SearXNG 主题变化 | HTML 回退失效 | fixture + 多选择器 |
-| 配置被 home patch 覆盖 | 页面只读 | 显示 Host 原话；不假装成功 |
+| Over-abstraction | Complex core code, slow development | Contract has only 4 members; v0.1.0 implements only one built-in adapter; fixture tests prove it is enough |
+| Generic form not expressive enough | Some backends need custom UI | v1 field DSL covers common cases; complex OAuth/interactions can later use adapter actions or standalone settings pages |
+| Uneven external adapter quality | Core dragged down | Contract version, manifest validation, error isolation, page marks source |
+| No Host schema validation when saving adapter config | Hand-edited YAML can break it | Page validation + adapter `validate` + `available()` rejection; status page shows it |
+| Stable provider id but adapter switch fails | Built-in search errors | Page test gate; `available()` becomes false; readable errors |
+| `web.searchProvider` dangling after disable/uninstall | Built-in search errors | Detail page warning + disable takeover; README; no automatic dispose write |
+| Third-party adapter package mismatches core version | Registration fails | Contract version + peer semver; logs/page notice |
+| DSH preview API changes | Page/config break | `engines.dsh` + adapter layer + CI pinned baseline |
+| `linkedom` parsing differences | Some pages extract incompletely | Lazy load; 2MB cap; Readability can be disabled; fixture regression |
+| SearXNG theme changes | HTML fallback fails | Fixture + multiple selectors |
+| Config overwritten by home patch | Page read-only | Show Host's exact message; do not pretend success |
 
 ---
 
-## 13. 版本路线
+## 13. Version roadmap
 
 ### v0.1.0
 
-- Adapter contract v1 + registry + search/fetch dispatcher。
-- SearXNG adapter + readable-http adapter。
-- `web_research` + 卡片。
-- 设置弹框独立页 + provider picker + manifest 通用表单。
-- 测试、接管、诊断、YAML、credentials、npm/tarball、MIT。
+- Adapter contract v1 + registry + search/fetch dispatcher.
+- SearXNG adapter + readable-http adapter.
+- Adapter contract v1 + registry + search/fetch dispatcher.
+- SearXNG adapter + readable-http adapter.
+- `web_research` + card.
 
 ### v0.1.x
 
-- 新 SearXNG 主题 fixture。
-- Windows 实测修复。
-- adapter manifest 字段补充（不破坏 v1）。
-- 页面文案/性能打磨。
+- New SearXNG theme fixtures.
+- Windows field-test fixes.
+- Adapter manifest field additions (without breaking v1).
+- Page copy/performance polish.
 
-### v0.2.0（候选）
+### v0.2.0 (candidate)
 
-- 第二个内置 adapter（Exa 或 Tavily），验证扩展成本。
-- adapter actions（OAuth/device flow）。
-- 多 adapter 聚合（composite adapter）。
-- 抓取缓存。
-- 按 adapter 的独立设置页 escape hatch。
+- Second built-in adapter (Exa or Tavily) to validate extension cost.
+- adapter actions(OAuth/device flow).
+- Adapter actions (OAuth/device flow).
+- Multi-adapter aggregation (composite adapter).
+- Fetch cache.
 
-### v0.3.0（候选）
+### v0.3.0 (candidate)
 
-- 浏览器 fetch adapter（调用 `browser-use`）。
-- 每 adapter 指标/延迟/成功率。
-- 独立 `dsh-search-tools-adapters` 生态包。
+- Browser fetch adapter (calls `browser-use`).
+- Per-adapter metrics/latency/success rate.
+- Standalone `dsh-search-tools-adapters` ecosystem package.
 
 ### 1.0.0
 
-- DSH 稳定后冻结 adapter contract v1；在此之前 contract 可能加字段，但不破坏现有 adapter。
+- Freeze adapter contract v1 after DSH stabilizes; before that, the contract may add fields without breaking existing adapters.
 
 ---
 
-## 14. 需要爸爸拍板
+## 14. Decisions needed from the owner
 
-| # | 决策 | 建议 |
+| # | Decision | Recommendation |
 |---|---|---|
-| 1 | 是否采用 adapter-first 架构？ | **是**；否则加第二个后端要改 schema/UI |
-| 2 | provider id 用稳定 dispatcher id，还是每个 adapter 一个 id？ | **稳定 id**：`dsh-search-tools` / `dsh-search-tools-fetch` |
-| 3 | 设置页是否由 manifest 驱动？ | **是**；加 adapter 不改页面 |
-| 4 | 外部 adapter contract 是否在 0.1.0 发布？ | **发布 v1，标记实验性**；先服务内置和 fixture |
-| 5 | 抓取是否也用 adapter 框架？ | **是**；readable-http 是第一个 |
-| 6 | v0.1.0 是否只交付 SearXNG？ | **是**；架构留好，不先做空 adapter |
-| 7 | 设置弹框独立菜单「搜索工具」？ | **是**；插件详情页只做状态/警告 |
-| 8 | YAML 仍用 profile `cordis.patch.yml`？ | **是**；页面是唯一编辑器，密钥走 credentials |
+| 1 | Adopt the adapter-first architecture? | **Yes**; otherwise adding a second backend requires schema/UI changes |
+| 2 | Stable dispatcher id, or one id per adapter? | **Stable ids**: `dsh-search-tools` / `dsh-search-tools-fetch` |
+| 3 | Should the settings page be manifest-driven? | **Yes**; adding an adapter does not change the page |
+| 4 | Ship the external adapter contract in 0.1.0? | **Ship v1, marked experimental**; first serve built-ins and fixture |
+| 5 | Should fetch also use the adapter framework? | **Yes**; readable-http is the first |
+| 6 | Should v0.1.0 ship only SearXNG? | **Yes**; keep the architecture ready, do not build empty adapters first |
+| 7 | Separate "Search Tools" menu in the settings dialog? | **Yes**; plugin detail page only handles status/warnings |
+| 8 | Keep using profile `cordis.patch.yml` for YAML? | **Yes**; the page is the only editor, secrets go to credentials |
 
 ---
 
-## 附录 A：外部 adapter 示例
+## Appendix A: External adapter example
 
 ```ts
 import type { Context } from '@deepseek-ai/cordis'
@@ -1556,13 +1556,13 @@ const exaAdapter: SearchAdapter = {
     label: 'Exa',
     description: 'Exa neural/keyword search',
     order: 20,
-    groups: [{ id: 'main', label: '连接' }],
+    groups: [{ id: 'main', label: 'Connection' }],
     fields: [
-      { kind: 'url', key: 'baseURL', label: 'API 地址', group: 'main' },
-      { kind: 'select', key: 'searchType', label: '搜索类型', group: 'main', options: [
-        { value: 'auto', label: '自动' },
-        { value: 'keyword', label: '关键词' },
-        { value: 'neural', label: '语义' },
+      { kind: 'url', key: 'baseURL', label: 'API URL', group: 'main' },
+      { kind: 'select', key: 'searchType', label: 'Search type', group: 'main', options: [
+        { value: 'auto', label: 'Auto' },
+        { value: 'keyword', label: 'Keyword' },
+        { value: 'neural', label: 'Semantic' },
       ] },
     ],
     secretRefs: [
@@ -1605,215 +1605,215 @@ export function apply(ctx: Context): void {
 
 ---
 
-## 附录 B：为什么外部 adapter 不需要客户端代码
+## Appendix B: Why external adapters do not need client code
 
-- 设置页不加载 adapter 的 React 组件。
-- adapter 只提供 JSON 可序列化的 manifest。
-- 页面用通用字段渲染器绘制表单；字段值写入 `search.adapters.<id>`。
-- 密码字段通过 `secretRefs` 声明，页面写入 DSH credentials。
-- 如果某个 adapter 需要完全自定义 UI，v0.1.0 不支持；它可以在未来发布自己的 `settings.section`，但那就不是“统一设置页”的一部分。
+- The settings page does not load adapter React components.
+- Adapters only provide a JSON-serializable manifest.
+- The page draws the form with a generic field renderer; field values are written to `search.adapters.<id>`.
+- Password fields are declared via `secretRefs`; the page writes to DSH credentials.
+- If an adapter needs fully custom UI, v0.1.0 does not support it; it can publish its own `settings.section` in the future, but that is no longer part of the "unified settings page".
 
 ---
 
-## 附录 C：关键参考
+## Appendix C: Key references
 
-- `packages/web/web/src/index.ts` — `ctx.web` provider 注册与选择
-- `packages/web/web/src/types.ts` — provider/request/result 类型
-- `packages/web/web-fetch-http/src/provider.ts` — 安全 HTTP 抓取
-- `packages/settings/settings/src/index.ts` — Config 表单/YAML 持久化
-- `packages/boot/config-editor/src/index.ts` — 原子写/冲突
-- `packages/client/ui-settings/src/client/config-form.ts` — `ctx.configForms`
-- `packages/client/ui-settings-general/src/client/index.ts` — `settings.section`
-- `packages/client/ui-plugin-manager/src/client/slot-contract.ts` — `plugins.bundle.config`
-- `packages/client/ui-tool/src/client/contract/slots.ts` — `tool.call.toolview`
-- `~/.dsh/profiles/web/node_modules/dsh-context` — 第三方客户端页面实例
+- `packages/web/web/src/index.ts` -- `ctx.web` provider registration and selection
+- `packages/web/web/src/types.ts` -- provider/request/result types
+- `packages/web/web-fetch-http/src/provider.ts` -- safe HTTP fetching
+- `packages/settings/settings/src/index.ts` -- Config form/YAML persistence
+- `packages/boot/config-editor/src/index.ts` -- atomic write/conflicts
+- `packages/client/ui-settings/src/client/config-form.ts` - `ctx.configForms`
+- `packages/client/ui-settings-general/src/client/index.ts` - `settings.section`
+- `packages/client/ui-plugin-manager/src/client/slot-contract.ts` - `plugins.bundle.config`
+- `packages/client/ui-tool/src/client/contract/slots.ts` - `tool.call.toolview`
+- `~/.dsh/profiles/web/node_modules/dsh-context` -- third-party client page instance
 - [SearXNG search API](https://docs.searxng.org/dev/search_api.html)
 
 ---
 
-## 附录 D：v2 → v3 差异
+## Appendix D: v2 -> v3 differences
 
-| 项 | v2 | v3 |
+| Item | v2 | v3 |
 |---|---|---|
-| 搜索后端 | 写死 SearXNG Config | `search.adapter` + `adapters` 字典 |
-| provider id | `searxng` | `dsh-search-tools`（稳定） |
-| 页面字段 | 手写 SearXNG 表单 | manifest 驱动的通用表单 |
-| 加后端 | 改 schema/UI/接管 | 新增 adapter 模块/包 |
-| 外部扩展 | 无 | `ctx.searchTools.registerSearchAdapter()` |
-| 抓取 | 手写 readable-http | fetch adapter 框架 + readable-http |
-| 测试 | SearXNG 单测 | + fixture adapter 扩展性测试 |
-| 工期 | 约 24 人日 | 约 25 人日（架构替代部分手写表单） |
+| Search backend | Hardcoded SearXNG Config | `search.adapter` + `adapters` dictionary |
+| provider id | `searxng` | `dsh-search-tools` (stable) |
+| Page fields | Handwritten SearXNG form | Manifest-driven generic form |
+| Adding a backend | Change schema/UI/takeover | Add an adapter module/package |
+| External extension | None | `ctx.searchTools.registerSearchAdapter()` |
+| Fetch | Handwritten readable-http | Fetch adapter framework + readable-http |
+| Tests | SearXNG unit tests | + fixture adapter extensibility tests |
+| Duration | About 24 person-days | About 25 person-days (architecture replaces some handwritten forms) |
 
 ---
 
-## 附录 E：0.1.2 UI/UX 修订
+## Appendix E: 0.1.2 UI/UX revision
 
-0.1.2 只改设置页的呈现和信息架构，不改 provider id、配置结构、接管、凭据、搜索/抓取/研究语义。
+0.1.2 only changes settings-page presentation and information architecture; it does not change provider ids, config structure, takeover, credentials, or search/fetch/research semantics.
 
-### E.1 设计系统修复
+### E.1 Design system fixes
 
-旧页面引用的 10 个 `--dsw-*` 名称在 DSH 0.2.1-rc.2 中不存在，导致提示与错误同色、adapter 卡无焦点环、prompt 预览不是等宽字体。0.1.2 改用：
+The 10 `--dsw-*` names referenced by the old page do not exist in DSH 0.2.1-rc.2, causing hints and errors to share a color, adapter cards to lack a focus ring, and the prompt preview to not use a monospace font. 0.1.2 uses:
 
-- 文本：`--dsw-alias-label-primary/secondary/tertiary`
-- 表面：`--dsw-alias-settings-card-fill` / `--dsw-alias-bg-layer-3`
-- 描边：`--dsw-alias-border-l2/l4`
-- 语义：`--dsw-alias-state-error-primary` / `warn` / `success` / `business`
-- 代码：`--ds-font-family-code`
-- 焦点：`--dsw-focus-ring-width` / `--dsw-focus-ring-color`
+- Text: `--dsw-alias-label-primary/secondary/tertiary`
+- Surface: `--dsw-alias-settings-card-fill` / `--dsw-alias-bg-layer-3`
+- Border: `--dsw-alias-border-l2/l4`
+- Semantic: `--dsw-alias-state-error-primary` / `warn` / `success` / `business`
+- Code: `--ds-font-family-code`
+- Focus: `--dsw-focus-ring-width` / `--dsw-focus-ring-color`
 
-所有组件共用 `dshst-page` 的本地语义变量，禁止再直接写已失效的 token。
+All components share local semantic variables on `dshst-page`; writing invalid tokens directly is forbidden.
 
-### E.2 信息架构
+### E.2 Information architecture
 
-- 顶部 hero 显示搜索、抓取、研究三个状态；不再在标题旁重复一个状态 tag。
-- 五个等宽 tab：Overview / Search / Fetch / Research / Diagnostics。
-- Search 分为 Connection、Search behavior、Advanced（默认折叠）；实例改为 sub-card。
-- Fetch 分为 Extraction、Safety limits；测试预览保留在同一页。
-- Research 分为 Research scope、Content budget（含预算条）、Execution、Model-facing prompt。
-- 原 Advanced 改为 Diagnostics；只放运行时事实、配置路径、错误和清理动作。
-- 底部操作条 sticky，并用不透明表面避免长表单内容透出；页面底部留出滚动余量。
+- The top hero shows search, fetch, and research status; it no longer repeats a status tag beside the title.
+- Five equal-width tabs: Overview / Search / Fetch / Research / Diagnostics.
+- Search is split into Connection, Search behavior, and Advanced (collapsed by default); instances become sub-cards.
+- Fetch is split into Extraction and Safety limits; the test preview stays on the same page.
+- Research is split into Research scope, Content budget (with budget bars), Execution, and Model-facing prompt.
+- The old Advanced becomes Diagnostics; it only holds runtime facts, config paths, errors, and cleanup actions.
+- The bottom action bar is sticky and uses an opaque surface so long form content does not show through; leave scroll margin at the page bottom.
 
-### E.3 响应式与无障碍
+### E.3 Responsive and accessibility
 
-- 页面是 CSS container；520px 以上字段两列，416px 单列，实例字段在 520px 以上才两列。
-- 416px 下五个 tab 仍是一行，action bar 按钮换行而不是溢出。
-- `:focus-visible` 覆盖 adapter 卡、tab、字段、summary、实例按钮和 action bar 按钮。
-- 错误/hint 使用不同语义 token；错误有 `role="alert"` 与 `aria-invalid`。
-- 测试和实例操作有可区分的 accessible name；开关同时显示 On/Off 文本。
+- The page is a CSS container; two columns for fields at 520px and above, one column at 416px; instance fields are two columns only at 520px and above.
+- At 416px the five tabs still stay on one line; action-bar buttons wrap instead of overflowing.
+- `:focus-visible` covers adapter cards, tabs, fields, summary, instance buttons, and action-bar buttons.
+- Errors/hints use different semantic tokens; errors have `role="alert"` and `aria-invalid`.
+- Tests and instance actions have distinguishable accessible names; switches also show On/Off text.
 
-### E.4 Manifest 扩展
+### E.4 Manifest extension
 
-`groups`、`field.group`、`field.advanced`、`field.unit`、`secret.group` 都是可选展示元数据。无 groups 的外部 adapter 仍按一个 Configuration 块渲染；未知 group 回退到第一个组；`advanced` 字段自动进入折叠区。校验和存储结构完全不变。
+`groups`, `field.group`, `field.advanced`, `field.unit`, and `secret.group` are all optional presentation metadata. External adapters without groups still render as one Configuration block; unknown groups fall back to the first group; `advanced` fields automatically enter the collapsed area. Validation and storage structure are completely unchanged.
 
 ---
 
-## 附录 F：0.1.3 缺口补齐
+## Appendix F: 0.1.3 gap closure
 
-0.1.3 只补 0.1.2 审计中的缺口，不新增搜索/抓取能力。
+0.1.3 only closes gaps from the 0.1.2 audit; it does not add search/fetch capability.
 
-### F.1 Search 高度
+### F.1 Search height
 
-Search 内部分为 Connection / Search behavior 两个子页；当前后端在全量 picker 之外提供紧凑摘要和 Change backend。面板高度（不含全局 hero/tabs/actionbar）：
+Search is internally split into Connection and Search behavior subpages; the current backend provides a compact summary and Change backend in addition to the full picker. Panel heights (excluding the global hero/tabs/actionbar):
 
-| 内容宽度 | Connection | Search behavior | 目标 |
+| Content width | Connection | Search behavior | Target |
 |---|---:|---:|---:|
-| 564px | 772px | 928px | ≤ 1,000px |
-| 416px | 842px | 1,194px | ≤ 1,400px |
-| 560px 受控宽度 | 772px | 928px | ≤ 1,000px |
+| 564px | 772px | 928px | <= 1,000px |
+| 416px | 842px | 1,194px | <= 1,400px |
+| 560px controlled width | 772px | 928px | <= 1,000px |
 
 ### F.2 Fetch reader
 
-Fetch 结果使用 DSH `CodeBlock`，支持 Copy content、Hide content / Show content；每次新 preview 自动展开并重置复制状态。`readable-http` 的原始正文和 reader 来自 DSH SSRF 防护的抓取结果；`jina-reader` 的目标页由 Reader 服务抓取，只经过公网目标预检，不享有同一连接级保证，自托管时必须限制 Reader 出口。
+Fetch results use DSH `CodeBlock`, supporting Copy content and Hide content / Show content; each new preview auto-expands and resets copy state. `readable-http` raw body and reader come from fetch results protected by DSH SSRF; `jina-reader` target pages are fetched by the Reader service and only pass a public-target pre-check, without the same connection-level guarantee, so a self-hosted Reader must restrict egress.
 
-### F.3 状态与拆分
+### F.3 Status and splitting
 
-- 冲突：表单拒绝保存时同时显示独立 warning notice 和 actionbar 状态。
-- 凭据：写入/清除失败显示字段级 `role="alert"` 错误和 `aria-invalid`，用户重新输入时清除。
-- 组件：`SettingsPage.tsx` 保留状态与编排，五个 tab、AdapterPicker、TestConsole、ResearchBudget、ResearchPrompt、SettingRows、Feedback 分别拆文件；主文件 691 行。
-- 操作条：页面底部预留 104px，覆盖 564px 下 54px、416px 下 83px 的 actionbar。
+- Conflict: when the form refuses to save, show both a separate warning notice and the actionbar status.
+- Credentials: write/clear failures show field-level `role="alert"` errors and `aria-invalid`, cleared when the user re-enters.
+- Components: `SettingsPage.tsx` keeps state and orchestration; the five tabs, AdapterPicker, TestConsole, ResearchBudget, ResearchPrompt, SettingRows, and Feedback are split into separate files; the main file is 691 lines.
+- Action bar: reserve 104px at the page bottom, covering the 54px actionbar at 564px and 83px at 416px.
 
-### F.4 证据
+### F.4 Evidence
 
-560px 使用受控容器宽度；失败/只读/冲突/凭据错误由组件测试覆盖，真实 GUI 覆盖成功态、reader、焦点和 564/416 布局。未把受控 560px 当作物理设备验证。
-
----
-
-## 附录 G：0.1.4 配置契约与搜索/抓取正确性
-
-0.1.4 不新增 adapter，只修正已有链路与配置契约；稳定 provider id、SSRF 边界和
-manifest 驱动的设置页结构保持不变。
-
-### G.1 配置契约
-
-- 搜索：`userAgent` 进入真实请求与 probe；`language` 派生 `accept-language`，
-  `all` 不发送；`deadlineMs` 用共享 signal 覆盖实例、重试、分页与退避；
-  `cacheTtlMs=0` 和 `cacheMaxEntries=0` 都关闭缓存；缓存键加入 `auth.type`、
-  `proxy`、`userAgent`；`proxy` 同时用于 probe。
-- 抓取：所有数值/布尔/UA 字段在宿主 `validate()` 中校验；`maxArticleChars`
-  是正文文本上限，并限制 `maxArticleChars <= maxBodyChars`；`readable-http`
-  导出真实 probe。
-- 研究：`timeoutMs` 同时进入工具声明超时和内部 signal；抓取预算在请求/提取前
-  预留；当前 fetch adapter 的 `maxBodyChars`/`minArticleChars` 被读取；Markdown
-  标题/摘要/链接做转义。
-- 状态：`/status` 的 `fetch.available` 和 `research.registered` 来自真实 runtime；
-  Fetch chip 和 Diagnostics 使用这两个字段。
-
-### G.2 搜索韧性
-
-- 分页 `Promise.allSettled`：成功页合并，失败页进 `notes`，全失败才抛错。
-- `format=auto`：JSON 403/415/406 或解析失败时同实例回退 HTML；401 保持认证错误。
-- probe：`/config` 404 或非 JSON 时用一次 `/search` JSON 探测；HTML-only 200
-  报告 `json=false, html=true`。
-- 结果：单条标题/摘要和整段答案有安全上限；重复 URL 保留更长的标题/摘要。
-
-### G.3 抓取正文
-
-`ReadableExtraction` 返回 `truncated`、`textChars`、`htmlChars`；`truncated` 由
-提取器按文本语义决定。HTML 截断优先按块级节点，无法安全截断时返回纯文本，
-保证不产生半截标签。`maxArticleChars` 与 `maxBodyChars` 的跨字段关系由
-`validateReadableHttpConfig` 拒绝保存。
-
-### G.4 研究预算与超时
-
-`runResearch` 在并发 worker 启动时先预留每页最坏预算，预算为 0 的页面不再
-发起抓取；`timeoutMs` 到点会 abort 搜索/抓取并返回 `WEB_RESEARCH_TIMEOUT`。
-`research.timeoutMs` 变化时，`index.ts` 会重新注册 `web_research`，使声明超时
-与配置一致。
-
-### G.5 测试边界
-
-新增宿主契约测试覆盖 UA/参数、部分分页、格式/probe 回退、deadline/abort、
-缓存 TTL/键、fetch transport limits/probe、fail-open/closed、研究超时/预算/
-并发、Markdown 转义和状态真相。真实 DSH GUI 复验了 0.1.4 版本、五 tab、
-fetch 可用性、research 注册、fetch probe、数字校验失败态、prompt 复制、
-搜索请求头和 700/560 布局；物理设备、屏幕阅读器与非 Chromium 引擎仍未覆盖。
+560px uses a controlled container width; failure/read-only/conflict/credential errors are covered by component tests; real GUI covers the success state, reader, focus, and 564/416 layouts. Controlled 560px was not treated as physical-device verification.
 
 ---
 
-## 附录 H：0.1.5 Jina Reader 激进抓取后端
+## Appendix G: 0.1.4 config contract and search/fetch correctness
 
-0.1.5 新增第二个 fetch adapter，但**不改变**默认 `readable-http`、稳定 provider
-id `dsh-search-tools-fetch`、`web_fetch` 参数 schema 或 DSH 权限模型。Jina 是
-显式 opt-in：用户在抓取页选择后才生效。
+0.1.4 adds no adapter; it only fixes existing paths and the config contract; stable provider ids, SSRF boundaries, and the
+manifest-driven settings-page structure remain unchanged.
 
-### H.1 为什么是 Jina
+### G.1 Config contract
 
-`readable-http` 不执行 JS，不能读 PDF/Office，没有选择器/iframe/Shadow DOM。
-Jina Reader 用 `X-Engine: browser` 在服务端渲染，返回 Markdown/HTML，并支持
-`X-Target-Selector`、`X-Wait-For-Selector`、`X-Remove-Selector`、iframe、
-Shadow DOM、`X-No-Cache`、`X-Proxy` 和自托管。它不登录、不绕过付费墙、不破解
-验证码；这些仍是明确非目标。
+- Search: `userAgent` enters real requests and probe; `language` derives `accept-language`,
+  `all` sends none; `deadlineMs` uses a shared signal across instances, retries, pagination, and backoff;
+  `cacheTtlMs=0` and `cacheMaxEntries=0` both disable cache; the cache key includes `auth.type`,
+  `proxy`, and `userAgent`; `proxy` is also used for probe.
+- Fetch: all numeric/boolean/UA fields are validated in host `validate()`; `maxArticleChars`
+  is the body text cap, and `maxArticleChars <= maxBodyChars` is enforced; `readable-http`
+  exports a real probe.
+- Research: `timeoutMs` enters both tool declaration timeout and internal signal; fetch budget is reserved before request/extraction;
+  current fetch adapter `maxBodyChars`/`minArticleChars` are read; Markdown
+  titles/snippets/links are escaped.
+- Status: `/status` `fetch.available` and `research.registered` come from real runtime;
+  Fetch chip and Diagnostics use these two fields.
 
-### H.2 契约
+### G.2 Search resilience
 
-- 新 adapter：`src/fetch/adapters/jina-reader/`（adapter、manifest、provider、
-  schema、target）。
-- `AdapterManifest.notice?` 是通用数据边界提示；`browser`/`pdf` 是新 capability。
-- `FetchResult` 形状不变：Markdown/text → `body.kind='text'`；HTML 模式 →
-  `body.kind='html'`。`web_research` 无需改 pipeline。
-- `JINA_API_KEY` 只走 DSH credentials/env，不进入 YAML；`endpoint`、`engine`、
-  `responseMode`、超时、大小上限、选择器、隐私开关全部进入真实请求。
-- 公共目标守卫：拒绝 URL 内凭据、非 http(s)、loopback/private/link-local 字面量，
-  以及 DNS 答案含非公网地址的主机；常见 IPv4-mapped/IPv4-compatible/NAT64 也处理。
-- 错误码：`JINA_INVALID_TARGET`、`JINA_TARGET_BLOCKED`、
-  `JINA_TARGET_UNRESOLVED`、`JINA_AUTH`、`JINA_RATE_LIMIT`、`JINA_HTTP`、
-  `JINA_NETWORK`、`JINA_TIMEOUT`、`JINA_BAD_RESPONSE`、
-  `JINA_RESPONSE_TOO_LARGE`。
-- host `fetch-preview`/fetch `probe` 的 signal 按草稿 `timeoutMs` 放大：基线
-  30s/30s，加 5s，封顶 190s；`web_fetch` 的 30s 工具超时仍是 DSH 侧限制。
+- Pagination `Promise.allSettled`: successful pages merged, failed pages go into `notes`, error only when all fail.
+- `format=auto`: on JSON 403/415/406 or parse failure, fall back to HTML on the same instance; 401 remains an auth error.
+- probe: when `/config` is 404 or non-JSON, probe once with `/search` JSON; HTML-only 200
+  reports `json=false, html=true`.
+- Results: per-item titles/snippets and whole answers have safety caps; duplicate URLs keep the longer title/snippet.
 
-### H.3 安全边界
+### G.3 Fetch body
 
-托管 Jina 会把目标 URL 发给 Reader 服务并可能缓存；只有自托管 Reader 能把
-页面留在本地。目标守卫是 best-effort：Reader 会重新解析 DNS，并可能跟随目标
-页重定向/浏览器导航，本插件无法像 `HttpFetchProvider` 一样 pin 连接；自托管
-Reader 的出口必须单独限制。Jina 的 manifest `notice`、README、SECURITY 和
-设置页 warning 都明确这一点；默认仍是 `readable-http`。
+`ReadableExtraction` returns `truncated`, `textChars`, `htmlChars`; `truncated` is
+  decided by the extractor using text semantics. HTML truncation prefers block-level nodes, falling back to plain text when safe truncation is impossible,
+  ensuring no half-cut tags. The cross-field relationship between `maxArticleChars` and `maxBodyChars` is rejected on save by
+`validateReadableHttpConfig`.
 
-### H.4 测试边界
+### G.4 Research budget and timeout
 
-Jina 合同测试使用 fake Reader 验证：请求方法/body/全部头、API key 读取与
-隔离、目标 404、401/429/5xx、超时/abort、正文截断、响应字节上限、坏 JSON、
-probe、公网目标守卫、设置页 notice/校验/密钥写入、默认值、host 超时。
-真实 DSH GUI 使用本地 fake Reader 验证端到端；托管 `r.jina.ai` 的匿名 401
-只证明可达性与错误映射，真实 key/自托管成功路径需在具备条件的 profile 复验。
+`runResearch` reserves each page's worst-case budget before starting concurrent workers; pages with zero budget no longer
+  start fetching; when `timeoutMs` expires it aborts search/fetch and returns `WEB_RESEARCH_TIMEOUT`.
+When `research.timeoutMs` changes, `index.ts` re-registers `web_research`, making the declared timeout
+match the config.
+
+### G.5 Test boundary
+
+New host contract tests cover UA/parameters, partial pagination, format/probe fallback, deadline/abort,
+cache TTL/key, fetch transport limits/probe, fail-open/closed, research timeout/budget/
+concurrency, Markdown escaping, and status truth. Real DSH GUI re-verified the 0.1.4 version, five tabs,
+fetch availability, research registration, fetch probe, numeric validation failure state, prompt copy,
+search request headers, and 700/560 layout; physical devices, screen readers, and non-Chromium engines remain uncovered.
+
+---
+
+## Appendix H: 0.1.5 Jina Reader aggressive fetch backend
+
+0.1.5 adds a second fetch adapter, but **does not change** the default `readable-http`, stable provider
+id `dsh-search-tools-fetch`, `web_fetch` argument schema, or DSH permission model. Jina is
+explicit opt-in: it takes effect only after the user selects it on the Fetch page.
+
+### H.1 Why Jina
+
+`readable-http` does not execute JS, cannot read PDF/Office, and has no selectors/iframe/Shadow DOM.
+Jina Reader renders server-side with `X-Engine: browser`, returns Markdown/HTML, and supports
+`X-Target-Selector`, `X-Wait-For-Selector`, `X-Remove-Selector`, iframe, 
+Shadow DOM, `X-No-Cache`, `X-Proxy`, and self-hosting. It does not log in, bypass paywalls, or solve
+CAPTCHAs; those remain explicit non-goals.
+
+### H.2 Contract
+
+- New adapter: `src/fetch/adapters/jina-reader/` (adapter, manifest, provider,
+  schema, target).
+- `AdapterManifest.notice?` is a generic data-boundary notice; `browser`/`pdf` are new capabilities.
+- `FetchResult` shape unchanged: Markdown/text -> `body.kind='text'`; HTML mode ->
+  `body.kind='html'`. `web_research` needs no pipeline change.
+- `JINA_API_KEY` goes only through DSH credentials/env, never into YAML; `endpoint`, `engine`,
+  `responseMode`, timeout, size caps, selectors, and privacy switches all enter real requests.
+- Public-target guard: rejects credentials in URL, non-http(s), loopback/private/link-local literals,
+  and hosts whose DNS answers contain non-public addresses; common IPv4-mapped/IPv4-compatible/NAT64 are also handled.
+- Error codes: `JINA_INVALID_TARGET`, `JINA_TARGET_BLOCKED`,
+  `JINA_TARGET_UNRESOLVED`, `JINA_AUTH`, `JINA_RATE_LIMIT`, `JINA_HTTP`, 
+  `JINA_NETWORK`, `JINA_TIMEOUT`, `JINA_BAD_RESPONSE`, 
+  `JINA_RESPONSE_TOO_LARGE`.
+- Host `fetch-preview`/fetch `probe` signal scales with draft `timeoutMs`: base
+  30s/30s, plus 5s, capped at 190s; `web_fetch`'s 30s tool timeout is still a DSH-side limit.
+
+### H.3 Security boundary
+
+Hosted Jina sends the target URL to the Reader service and may cache it; only a self-hosted Reader keeps
+  pages local. The target guard is best-effort: the Reader re-resolves DNS and may follow target-page
+  redirects/browser navigation; this plugin cannot pin connections like `HttpFetchProvider`; a
+  self-hosted Reader's egress must be restricted separately. Jina's manifest `notice`, README,
+  SECURITY, and settings-page warning all make this explicit; the default remains `readable-http`.
+
+### H.4 Test boundary
+
+Jina contract tests use a fake Reader to verify: request method/body/all headers, API key read and
+  isolation, target 404, 401/429/5xx, timeout/abort, body truncation, response byte cap, bad JSON,
+  probe, public-target guard, settings-page notice/validation/key write, defaults, host timeout.
+Real DSH GUI uses a local fake Reader to verify end-to-end; hosted `r.jina.ai` anonymous 401
+  only proves reachability and error mapping; the real key/self-hosted success path must be re-verified in a profile with the right conditions.

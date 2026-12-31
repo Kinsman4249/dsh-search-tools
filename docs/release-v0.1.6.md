@@ -1,4 +1,4 @@
-# Release v0.1.6 — wire-http local fetch
+# Release v0.1.6 - wire-http local fetch
 
 ## Scope
 
@@ -33,7 +33,7 @@ Required results:
 - default tests: 203 passed, 5 `WIRE_LIVE` tests skipped;
 - `WIRE_LIVE=1 pnpm exec vitest run tests/wire-live.spec.ts` passes against
   `https://example.com/` (real Impit worker, plain HTTP absolute-form,
-  HTTP→HTTPS redirect, full runtime, and a three-page `web_research`);
+  HTTP->HTTPS redirect, full runtime, and a three-page `web_research`);
 - `lib/index.js` and `lib/wire-worker.js` exist;
 - package tarball contains both files and `impit`/`pdfjs-dist` are declared
   runtime dependencies;
@@ -41,7 +41,7 @@ Required results:
 
 ## Manual acceptance
 
-1. Install 0.1.6 into a fresh DSH profile and open **Settings → Search Tools →
+1. Install 0.1.6 into a fresh DSH profile and open **Settings -> Search Tools ->
    Fetch**.
 2. Select **Wire HTTP**; confirm the local-only notice, no secret field,
    `html`/`pdf`/`probe`/`readability` capabilities, and default profile

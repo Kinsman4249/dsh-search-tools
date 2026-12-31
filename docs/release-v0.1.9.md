@@ -1,4 +1,4 @@
-# Release v0.1.9 — More engines, isolated workers, and fetch stability
+# Release v0.1.9 - More engines, isolated workers, and fetch stability
 
 v0.1.9 is the 0.1.9 iteration review. It keeps the 0.1.8 default engines
 (DuckDuckGo and Bing), adds two opt-in HTML engines (Brave Search and 360

@@ -91,7 +91,7 @@ therefore matches the npm artifact byte for byte.
 ## Post-publish smoke test
 
 1. `npm view dsh-search-tools@0.1.2 version dist.tarball` returns the release.
-2. Install in a fresh DSH profile and open **Settings → Search Tools**.
+2. Install in a fresh DSH profile and open **Settings -> Search Tools**.
 3. Confirm **Diagnostics** reports version `0.1.2`.
 4. Confirm the 416px settings pane keeps the five tabs on one row.
 5. Run a search test, a fetch preview, and one `web_research` call.

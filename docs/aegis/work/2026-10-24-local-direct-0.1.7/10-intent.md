@@ -1,4 +1,4 @@
-# 0.1.7 Local Direct search — Intent
+# 0.1.7 Local Direct search - Intent
 
 - Requested outcome: implement the complete 0.1.7 A-plan: a zero-deployment,
   local search adapter that queries DuckDuckGo and Bing directly and fuses

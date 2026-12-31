@@ -80,8 +80,8 @@ a dirty worktree.
 ## Post-publish smoke test
 
 1. `npm view dsh-search-tools@0.1.0 version dist.tarball` returns the release.
-2. In a fresh DSH profile, install `dsh-search-tools` through **Plugins → Add
-   plugin**, enable it, and open **Settings → Search Tools**.
+2. In a fresh DSH profile, install `dsh-search-tools` through **Plugins -> Add
+   plugin**, enable it, and open **Settings -> Search Tools**.
 3. Save a SearXNG instance, run **Test** on Search and Fetch, and confirm a real
    search returns sources.
 4. Run one `web_research` call and confirm the card renders sources and fetched

@@ -10,18 +10,18 @@
 DSH ctx.web
   searchProvider = "dsh-search-tools"        (stable)
   fetchProvider  = "dsh-search-tools-fetch"  (stable)
-        │
-        ▼
+        |
+        v
   SearchDispatcher / FetchDispatcher
-        │ reads search.adapter / fetch.adapter from Config
-        ▼
+        | reads search.adapter / fetch.adapter from Config
+        v
   ctx.searchTools (adapter registry)
-    ├── searxng        built-in search adapter (default)
-    ├── local-direct   built-in search adapter (fixed DDG + Bing origins)
-    ├── readable-http  built-in fetch adapter (default, DSH safe HTTP)
-    ├── wire-http      built-in fetch adapter (optional, local browser-grade HTTP + PDF)
-    ├── jina-reader    built-in fetch adapter (optional, Reader rendering)
-    └── future packages
+    |-- searxng        built-in search adapter (default)
+    |-- local-direct   built-in search adapter (fixed DDG + Bing origins)
+    |-- readable-http  built-in fetch adapter (default, DSH safe HTTP)
+    |-- wire-http      built-in fetch adapter (optional, local browser-grade HTTP + PDF)
+    |-- jina-reader    built-in fetch adapter (optional, Reader rendering)
+    +-- future packages
 ```
 
 Adding a backend never changes `web.searchProvider`. It registers an adapter and
@@ -116,7 +116,7 @@ remains an outer bound outside this plugin.
 ## Settings entry
 
 The browser half registers `settings.section` with id `search-tools`, so the
-page appears as **Settings → Search Tools** next to General, Models, Plugins.
+page appears as **Settings -> Search Tools** next to General, Models, Plugins.
 It registers only while DSH serves the `dsh-search-tools` settings namespace.
 
 ## Search security boundaries

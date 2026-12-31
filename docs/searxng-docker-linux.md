@@ -1,98 +1,98 @@
-# SearXNG Linux Docker 部署与使用教程
+# SearXNG Linux Docker deployment and usage guide
 
-> 适用对象：在 Linux 上自建 SearXNG，并把它接入 `dsh-search-tools` / DeepSeek Harness 的 `web_search`、`web_research`。
+> Audience: self-host SearXNG on Linux and connect it to `dsh-search-tools` / DeepSeek Harness `web_search` and `web_research`.
 >
-> 本文以 SearXNG 官方当前容器模板（`searxng/searxng` 仓库的 `container/docker-compose.yml`）为准，配置核对日期：**2026-10-23**。官方文档版本：`2026.10.19+81371861f`。
+> This guide follows the current official SearXNG container template (`container/docker-compose.yml` in the `searxng/searxng` repository); configuration checked on **2026-10-23**. Official docs version: `2026.10.19+81371861f`.
 >
-> 说明：编写本文的开发机没有安装 Docker，所以容器命令没有在本机实际启动；所有命令、字段和端口都按官方文档与官方模板核对，并在每一步给出可执行的验收方式。首次上线请先在测试机或测试目录跑通，再迁移到正式目录。
+> Note: the development machine used to write this guide did not have Docker installed, so the container commands were not actually started locally; every command, field, and port was checked against the official docs and template, and each step gives an executable acceptance check. Before going live, run through it on a test machine or test directory, then migrate to the production directory.
 
-## 1. 先看清：你要部署的是什么
+## 1. First, understand what you are deploying
 
-SearXNG 是一个元搜索引擎：它把查询转发给 Google、Bing、DuckDuckGo、Wikipedia 等上游引擎，再把结果聚合起来。它不是搜索索引，也不是“匿名代理”；上游引擎仍然会看到 SearXNG 服务器的出口 IP。
+SearXNG is a meta-search engine: it forwards queries to upstream engines such as Google, Bing, DuckDuckGo, and Wikipedia, then aggregates the results. It is not a search index, and it is not an "anonymous proxy"; upstream engines still see the egress IP of the SearXNG server.
 
-本教程的部署结构是：
+The deployment structure in this guide is:
 
 ```text
-浏览器 / DSH
-     │  http://127.0.0.1:8080  或  https://search.example.com
-     ▼
-┌─────────────────────────────────────────┐
-│ Docker Compose 项目 searxng             │
-│                                         │
-│  searxng-core    SearXNG 应用 :8080     │
-│  searxng-valkey  Valkey   :6379（内部） │
-│                                         │
-│  core-config/settings.yml               │
-│  core-data（favicon 等缓存）            │
-│  valkey-data（限流状态）                │
-└─────────────────────────────────────────┘
+Browser / DSH
+     |  http://127.0.0.1:8080  or  https://search.example.com
+     v
++-----------------------------------------+
+| Docker Compose project searxng          |
+|                                         |
+|  searxng-core    SearXNG app :8080      |
+|  searxng-valkey  Valkey   :6379 (internal) |
+|                                         |
+|  core-config/settings.yml               |
+|  core-data (favicon etc. cache)         |
+|  valkey-data (rate-limit state)         |
++-----------------------------------------+
 ```
 
-关键点：
+Key points:
 
-- **只暴露 `8080` 给本机或反向代理**，不要直接把 `8080` 暴露到公网。
-- **Valkey 不对外发布端口**，它只给 SearXNG 的 limiter 用。
-- `core-config/settings.yml` 是配置中心；官方容器首次启动时会从模板自动生成，但本教程会显式创建，便于固定 `secret_key` 和 JSON API。
-- **JSON API 必须显式开启**，否则 `format=json` 会返回 403。DSH 的 `format=auto` 可以回退 HTML，但 JSON 更稳定，建议开启。
-- 官方当前模板使用 **Valkey**，不是旧教程里的 Redis。旧 `searxng-docker` 仓库仍可运行，但官方文档已经给出迁移到新模板的路径；新部署不要照抄旧教程。
+- **Expose `8080` only to the local machine or a reverse proxy**; do not expose `8080` directly to the public internet.
+- **Valkey publishes no port externally**; it is used only by the SearXNG limiter.
+- `core-config/settings.yml` is the configuration center; the official container auto-generates it from a template on first start, but this guide creates it explicitly so `secret_key` and the JSON API can be fixed.
+- **The JSON API must be explicitly enabled**, otherwise `format=json` returns 403. DSH `format=auto` can fall back to HTML, but JSON is more stable, so enabling it is recommended.
+- The current official template uses **Valkey**, not the Redis from older guides. The old `searxng-docker` repository still runs, but the official docs provide a migration path to the new template; do not copy old guides for new deployments.
 
-官方资料：
+Official references:
 
-- [SearXNG 容器安装](https://docs.searxng.org/admin/installation-docker.html)
-- [官方 compose 模板](https://github.com/searxng/searxng/blob/master/container/docker-compose.yml)
-- [官方 `.env.example`](https://github.com/searxng/searxng/blob/master/container/.env.example)
+- [SearXNG container installation](https://docs.searxng.org/admin/installation-docker.html)
+- [Official compose template](https://github.com/searxng/searxng/blob/master/container/docker-compose.yml)
+- [Official `.env.example`](https://github.com/searxng/searxng/blob/master/container/.env.example)
 
-## 2. 前提条件
+## 2. Prerequisites
 
-### 2.1 系统和资源
+### 2.1 System and resources
 
-建议：
+Recommended:
 
-| 项目 | 最低 | 建议 |
+| Item | Minimum | Recommended |
 |---|---:|---:|
-| Linux | 能运行 Docker 的 x86_64/arm64 | Debian 12/13、Ubuntu 22.04/24.04 |
-| CPU | 1 核 | 2 核 |
-| 内存 | 512 MB | 1–2 GB |
-| 磁盘 | 1 GB 可用 | 5 GB 以上 |
-| 网络 | 能访问上游搜索引擎 | 稳定的出网 DNS/代理 |
+| Linux | x86_64/arm64 capable of running Docker | Debian 12/13, Ubuntu 22.04/24.04 |
+| CPU | 1 core | 2 cores |
+| Memory | 512 MB | 1-2 GB |
+| Disk | 1 GB free | 5 GB or more |
+| Network | Can reach upstream search engines | Stable outbound DNS/proxy |
 
-SearXNG 本身很轻，真正吃资源的是并发搜索、图片代理和 Valkey 限流状态。给 2 GB 内存、2 核 CPU 对个人/小团队足够。
+SearXNG itself is light; the real resource consumers are concurrent searches, image proxying, and Valkey rate-limit state. 2 GB of memory and 2 CPU cores are enough for an individual or small team.
 
-### 2.2 安装 Docker Engine 和 Compose 插件
+### 2.2 Install Docker Engine and the Compose plugin
 
-下面以 **Debian / Ubuntu** 为例。Fedora / RHEL / Arch 请用 Docker 官方对应发行版的仓库；不要用发行版里过旧的 `docker.io` 包代替。
+The examples below use **Debian / Ubuntu**. For Fedora / RHEL / Arch, use Docker's official repository for that distribution; do not substitute the outdated distribution `docker.io` package.
 
 ```bash
-# 1) 基础工具
+# 1) Base tools
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl jq openssl
 
-# 2) Docker 官方 GPG key
+# 2) Docker official GPG key
 sudo install -m 0755 -d /etc/apt/keyrings
 . /etc/os-release
 curl -fsSL "https://download.docker.com/linux/${ID}/gpg" \
   | sudo tee /etc/apt/keyrings/docker.asc >/dev/null
 sudo chmod a+r /etc/apt/keyrings/docker.asc
 
-# 3) Docker 官方 apt 源
+# 3) Docker official apt repository
 echo \
   "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${ID} ${VERSION_CODENAME} stable" \
   | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
 
-# 4) 安装 Engine + Compose 插件
+# 4) Install Engine + Compose plugin
 sudo apt-get update
 sudo apt-get install -y \
   docker-ce docker-ce-cli containerd.io \
   docker-buildx-plugin docker-compose-plugin
 
-# 5) 开机启动
+# 5) Start at boot
 sudo systemctl enable --now docker
 
-# 6) 让当前用户能直接使用 docker
+# 6) Let the current user use docker directly
 sudo usermod -aG docker "$USER"
 ```
 
-`usermod` 之后要**重新登录**，或者当前 shell 执行 `newgrp docker`。然后验证：
+After `usermod`, **log in again**, or run `newgrp docker` in the current shell. Then verify:
 
 ```bash
 docker version
@@ -100,39 +100,39 @@ docker compose version
 docker run --rm hello-world
 ```
 
-如果 `docker compose version` 找不到命令，说明只装了旧版 `docker-compose`，请补装 `docker-compose-plugin`。本文全部使用 `docker compose`（有空格），不是 `docker-compose`。
+If `docker compose version` is not found, only the old `docker-compose` is installed; install `docker-compose-plugin`. This guide uses `docker compose` (with a space) throughout, not `docker-compose`.
 
-官方安装文档：<https://docs.docker.com/engine/install/>
+Official installation docs: <https://docs.docker.com/engine/install/>
 
-### 2.3 防火墙
+### 2.3 Firewall
 
-如果只在单机本机使用，**不要**开放 8080：
+If you use it only on a single local machine, **do not** open 8080:
 
 ```bash
-# 只允许 SSH；本机访问 127.0.0.1:8080 不需要开防火墙端口
+# Allow SSH only; local access to 127.0.0.1:8080 does not need a firewall port
 sudo ufw allow 22/tcp
 sudo ufw enable
 ```
 
-如果要通过 Nginx 对外提供 HTTPS：
+If you want to serve HTTPS through Nginx:
 
 ```bash
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 ```
 
-不要执行 `ufw allow 8080` 把 SearXNG 裸端口暴露出去。
+Do not run `ufw allow 8080` to expose the bare SearXNG port.
 
-## 3. 目录与官方 Compose 模板
+## 3. Directory and official Compose template
 
-推荐放在 `/opt/searxng`：
+Recommended location: `/opt/searxng`:
 
 ```bash
 sudo mkdir -p /opt/searxng/core-config
 sudo chown -R "$USER":"$USER" /opt/searxng
 cd /opt/searxng
 
-# 官方当前模板：core + valkey
+# Current official template: core + valkey
 curl -fsSLO https://raw.githubusercontent.com/searxng/searxng/master/container/docker-compose.yml
 curl -fsSLO https://raw.githubusercontent.com/searxng/searxng/master/container/.env.example
 
@@ -140,24 +140,24 @@ cp -n .env.example .env
 chmod 600 .env
 ```
 
-目录应该长这样：
+The directory should look like:
 
 ```text
 /opt/searxng/
-├── docker-compose.yml
-├── .env
-└── core-config/
-    └── settings.yml      # 下一步创建
++-- docker-compose.yml
++-- .env
++-- core-config/
+    +-- settings.yml      # created in the next step
 ```
 
-查看模板内容和 Compose 解析结果：
+Inspect the template contents and Compose resolution:
 
 ```bash
 sed -n '1,160p' docker-compose.yml
 docker compose config
 ```
 
-官方模板的核心内容（不要手改镜像名，除非你明确知道自己在做什么）：
+Core content of the official template (do not hand-edit image names unless you clearly know what you are doing):
 
 ```yaml
 name: searxng
@@ -187,22 +187,22 @@ volumes:
   valkey-data:
 ```
 
-`.env` 只保留必要项，先绑定本机：
+Keep only necessary entries in `.env`; bind to localhost first:
 
 ```dotenv
-# 首次部署可以先用 latest；验证后建议改成固定版本 tag
+# For the first deployment you can use latest; after verification, pin a version tag
 SEARXNG_VERSION=latest
 
-# 只监听本机，由 Nginx / SSH 隧道 / VPN 访问
+# Listen on localhost only; access via Nginx / SSH tunnel / VPN
 SEARXNG_HOST=127.0.0.1
 SEARXNG_PORT=8080
 ```
 
-> **为什么绑定 `127.0.0.1`？** SearXNG 自己没有账号系统；裸端口暴露到公网等于把搜索服务交给所有人。需要远程访问时，用 Nginx + TLS + Basic Auth，或者只开放 SSH 隧道/VPN。
+> **Why bind `127.0.0.1`?** SearXNG has no account system of its own; exposing the bare port to the public internet hands the search service to everyone. For remote access, use Nginx + TLS + Basic Auth, or expose only an SSH tunnel/VPN.
 
-## 4. 写 `settings.yml`
+## 4. Write `settings.yml`
 
-### 4.1 生成随机 `secret_key`
+### 4.1 Generate a random `secret_key`
 
 ```bash
 cd /opt/searxng
@@ -211,11 +211,11 @@ SECRET=$(openssl rand -hex 32)
 printf '%s\n' "$SECRET"
 ```
 
-不要把 `secret_key` 提交到 Git、发到聊天或写进公开 issue。把下面配置里的 `PASTE_RANDOM_SECRET_HERE` 替换成刚生成的 64 位十六进制字符串。
+Do not commit `secret_key` to Git, send it in chat, or write it into a public issue. Replace `PASTE_RANDOM_SECRET_HERE` in the configuration below with the generated 64-character hex string.
 
-### 4.2 本机/内网使用的最小配置
+### 4.2 Minimal config for local/intranet use
 
-创建 `core-config/settings.yml`：
+Create `core-config/settings.yml`:
 
 ```yaml
 use_default_settings: true
@@ -224,15 +224,15 @@ general:
   instance_name: "dsh-searxng"
 
 server:
-  # 本机访问；接反向代理后改成 https://search.example.com/
+  # Local access; after adding a reverse proxy, change to https://search.example.com/
   base_url: "http://127.0.0.1:8080/"
   secret_key: "PASTE_RANDOM_SECRET_HERE"
 
-  # 私有实例先关闭 limiter；公网/多人使用再打开，见 4.4
+  # Keep limiter off for a private instance; enable for public/multi-user use, see 4.4
   limiter: false
   public_instance: false
 
-  # 可选：图片走 SearXNG 代理，避免浏览器直连第三方图片站
+  # Optional: proxy images through SearXNG so the browser does not connect to third-party image sites
   image_proxy: true
 
 search:
@@ -243,64 +243,64 @@ search:
     - json
 ```
 
-逐项解释：
+Field-by-field explanation:
 
-| 字段 | 作用 | 本教程值 |
+| Field | Purpose | Value in this guide |
 |---|---|---|
-| `use_default_settings` | 在镜像自带默认配置上做增量覆盖 | `true`，必须 |
-| `general.instance_name` | 页面标题/实例名 | 可改 |
-| `server.base_url` | 生成链接、CSRF、静态资源的基地址 | 必须与访问地址一致 |
-| `server.secret_key` | 会话/CSRF 等加密密钥 | 必须随机，不能留模板值 |
-| `server.limiter` | 请求限流/ bot 防护 | 私有 `false`；公开 `true` |
-| `server.public_instance` | 公共实例特性（link token、image proxy 等） | 私有 `false` |
-| `server.image_proxy` | 图片代理 | 可选；会增加内存 |
-| `search.safe_search` | 0 关 / 1 中 / 2 严 | `0` 或按需 |
-| `search.default_lang` | 默认语言 | `zh-CN` 或留空 |
-| `search.formats` | 允许的响应格式 | 必须包含 `json` |
+| `use_default_settings` | Incrementally override the image's built-in defaults | `true`, required |
+| `general.instance_name` | Page title / instance name | Adjustable |
+| `server.base_url` | Base address for generated links, CSRF, and static assets | Must match the access address |
+| `server.secret_key` | Encryption key for sessions/CSRF etc. | Must be random, never the template value |
+| `server.limiter` | Request rate limiting / bot protection | Private `false`; public `true` |
+| `server.public_instance` | Public-instance features (link token, image proxy, etc.) | Private `false` |
+| `server.image_proxy` | Image proxy | Optional; increases memory |
+| `search.safe_search` | 0 off / 1 moderate / 2 strict | `0` or as needed |
+| `search.default_lang` | Default language | `zh-CN` or empty |
+| `search.formats` | Allowed response formats | Must include `json` |
 
-> **JSON 是重点。** `search.formats` 默认可能只有 `html`，此时 `format=json` 会返回 403。加入 `json` 后，DSH 可以稳定拿到结构化结果。
+> **JSON is the key point.** By default `search.formats` may contain only `html`, in which case `format=json` returns 403. With `json` added, DSH can reliably get structured results.
 
-### 4.3 权限和配置校验
+### 4.3 Permissions and config validation
 
 ```bash
 chmod 640 core-config/settings.yml
-docker compose config >/dev/null && echo "compose 配置有效"
+docker compose config >/dev/null && echo "compose config valid"
 ```
 
-SearXNG 容器入口脚本会在首次启动时检查配置目录；如果发现属主不是 `searxng:searxng`，会尝试用 root 修正，或者打印 warning。看到 ownership warning 时，先看 8.6 节，不要直接 `chmod 777`。
+The SearXNG container entry script checks the config directory on first start; if the owner is not `searxng:searxng`, it tries to fix it as root or prints a warning. When you see an ownership warning, see section 8.6 first; do not just run `chmod 777`.
 
-### 4.4 公网/多人使用的配置差异
+### 4.4 Config differences for public/multi-user use
 
-如果你要让别人通过 HTTPS 使用，建议至少做三件事：
+If you want others to use it over HTTPS, do at least three things:
 
-1. Nginx / Caddy 加 TLS；
-2. 加 Basic Auth 或放在 VPN 后面；
-3. 打开 limiter，并确认 Valkey 可用。
+1. Add TLS with Nginx / Caddy;
+2. Add Basic Auth or put it behind a VPN;
+3. Enable the limiter and confirm Valkey is available.
 
-在 `settings.yml` 里改成：
+Change `settings.yml` to:
 
 ```yaml
 server:
   base_url: "https://search.example.com/"
   secret_key: "PASTE_RANDOM_SECRET_HERE"
   limiter: true
-  public_instance: false   # 有登录保护时保持 false；完全公开才考虑 true
+  public_instance: false   # keep false with login protection; consider true only when fully public
   image_proxy: true
 
 valkey:
   url: valkey://valkey:6379/0
 ```
 
-说明：
+Notes:
 
-- `limiter: true` 需要 Valkey；官方 compose 已经带了 `valkey` 服务，主机名就是 `valkey`。
-- `public_instance: true` 只适用于真正公开、无登录的实例；它会启用公共实例相关特性。私有实例不要为了“看起来更完整”打开它。
-- 如果 limiter 把你的 DSH 请求也拦了，先看 8.2；不要在公网实例上直接关掉 limiter 了事。
-- 修改 `base_url` 后必须重启 `core`，否则页面链接、CSRF 和静态资源可能错乱。
+- `limiter: true` needs Valkey; the official compose already includes a `valkey` service whose hostname is `valkey`.
+- `public_instance: true` applies only to a truly public instance with no login; it enables public-instance features. Do not enable it for a private instance just to "look more complete".
+- If the limiter also blocks your DSH requests, see 8.2 first; do not simply turn off the limiter on a public instance.
+- After changing `base_url`, you must restart `core`; otherwise page links, CSRF, and static assets may break.
 
-## 5. 启动与验收
+## 5. Start and verify
 
-### 5.1 启动
+### 5.1 Start
 
 ```bash
 cd /opt/searxng
@@ -308,29 +308,29 @@ docker compose up -d
 docker compose ps
 ```
 
-正常应看到 `searxng-core` 为 `Up`，`searxng-valkey` 为 `Up`；`core` 的端口映射类似：
+Normally `searxng-core` and `searxng-valkey` should show `Up`; the `core` port mapping looks like:
 
 ```text
 127.0.0.1:8080->8080/tcp
 ```
 
-看日志：
+View logs:
 
 ```bash
 docker compose logs -f core
 ```
 
-首次启动会打印版本、配置路径，并可能提示从模板生成了 `settings.yml`。如果你已经创建了文件，它不会覆盖。`Ctrl-C` 只退出日志，不会停止容器。
+The first start prints the version and config path, and may note that `settings.yml` was generated from the template. If you already created the file, it will not be overwritten. `Ctrl-C` exits the logs only; it does not stop the container.
 
-### 5.2 检查首页
+### 5.2 Check the home page
 
 ```bash
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8080/
 ```
 
-返回 `HTTP 200` 即首页可访问。
+`HTTP 200` means the home page is reachable.
 
-### 5.3 检查 JSON API
+### 5.3 Check the JSON API
 
 ```bash
 curl -fsS --get 'http://127.0.0.1:8080/search' \
@@ -340,7 +340,7 @@ curl -fsS --get 'http://127.0.0.1:8080/search' \
   | jq '{results: (.results | length), first: .results[0].url, unresponsive: .unresponsive_engines}'
 ```
 
-期望输出类似：
+Expected output is similar to:
 
 ```json
 {
@@ -350,13 +350,13 @@ curl -fsS --get 'http://127.0.0.1:8080/search' \
 }
 ```
 
-如果返回 403，优先检查：
+If it returns 403, check first:
 
-1. `settings.yml` 里 `search.formats` 是否有 `json`；
-2. 修改后是否重启了 `core`；
-3. 是否被 limiter 拦截（先看日志和 8.2）。
+1. Whether `search.formats` in `settings.yml` includes `json`;
+2. Whether `core` was restarted after the change;
+3. Whether the limiter blocked it (see logs and 8.2 first).
 
-如果返回 200 但 `results` 为空，不一定是部署失败。看 `unresponsive_engines`：可能是某个上游引擎被限流/CAPTCHA。换一个引擎或查询再试：
+If it returns 200 but `results` is empty, deployment has not necessarily failed. Look at `unresponsive_engines`: an upstream engine may be rate-limited/CAPTCHA'd. Try another engine or query:
 
 ```bash
 curl -fsS --get 'http://127.0.0.1:8080/search' \
@@ -366,11 +366,11 @@ curl -fsS --get 'http://127.0.0.1:8080/search' \
   | jq '{results: (.results | length), unresponsive: .unresponsive_engines}'
 ```
 
-> DSH 的 `Search notes` 会保留 `unresponsive_engines`。看到 0 条结果时，先看 notes，不要直接认定“SearXNG 坏了”。
+> DSH `Search notes` preserves `unresponsive_engines`. When you see 0 results, check the notes first; do not immediately conclude "SearXNG is broken".
 
-### 5.4 检查 POST
+### 5.4 Check POST
 
-SearXNG 同时支持 GET 和 POST。DSH 默认 GET，但长查询可以 POST：
+SearXNG supports both GET and POST. DSH defaults to GET, but long queries can use POST:
 
 ```bash
 curl -fsS -X POST 'http://127.0.0.1:8080/search' \
@@ -379,37 +379,37 @@ curl -fsS -X POST 'http://127.0.0.1:8080/search' \
   | jq '.results | length'
 ```
 
-### 5.5 常用 API 参数
+### 5.5 Common API parameters
 
-| 参数 | 示例 | 说明 |
+| Parameter | Example | Description |
 |---|---|---|
-| `q` | `q=DeepSeek` | 查询词 |
-| `format` | `format=json` | `html` / `json` / `csv` / `rss`，必须已在 `search.formats` 开启 |
-| `language` | `language=zh-CN` | 语言过滤 |
-| `categories` | `categories=general` | 分类，多个用逗号 |
-| `engines` | `engines=bing,wikipedia` | 指定引擎；名字必须是实例启用的精确名称 |
-| `pageno` | `pageno=2` | 页码 |
+| `q` | `q=DeepSeek` | Query terms |
+| `format` | `format=json` | `html` / `json` / `csv` / `rss`; must be enabled in `search.formats` |
+| `language` | `language=zh-CN` | Language filter |
+| `categories` | `categories=general` | Categories, comma-separated for multiple |
+| `engines` | `engines=bing,wikipedia` | Specific engines; names must exactly match those enabled on the instance |
+| `pageno` | `pageno=2` | Page number |
 | `time_range` | `time_range=year` | `day` / `week` / `month` / `year` |
 | `safesearch` | `safesearch=1` | 0/1/2 |
 
-> 引擎名写错通常不会报错，而是被静默忽略或返回 0 条；先在浏览器里确认实例支持哪些引擎，再写进 DSH 配置。
+> A misspelled engine name usually does not raise an error; it is silently ignored or returns 0 results. Confirm the engines the instance supports in the browser before putting them in DSH config.
 
-## 6. 反向代理、TLS 与 Basic Auth
+## 6. Reverse proxy, TLS, and Basic Auth
 
-只在单机用可以跳过本节。要通过公网/局域网域名访问，推荐 Nginx + Let's Encrypt + Basic Auth。
+Skip this section if you use it only on one local machine. For public/LAN domain access, Nginx + Let's Encrypt + Basic Auth is recommended.
 
-### 6.1 安装 Nginx 和 htpasswd
+### 6.1 Install Nginx and htpasswd
 
 ```bash
 sudo apt-get install -y nginx apache2-utils certbot python3-certbot-nginx
 sudo htpasswd -c /etc/nginx/.htpasswd dsh
 ```
 
-`htpasswd` 会提示设置密码。这个用户名/密码就是 DSH Search 适配器里的 Basic 凭据；不要复用系统密码。
+`htpasswd` prompts for a password. This username/password is the Basic credential in the DSH Search adapter; do not reuse a system password.
 
-### 6.2 先配 HTTP 站点
+### 6.2 Configure the HTTP site first
 
-创建 `/etc/nginx/sites-available/searxng.conf`：
+Create `/etc/nginx/sites-available/searxng.conf`:
 
 ```nginx
 server {
@@ -418,7 +418,7 @@ server {
     server_name search.example.com;
 
     location / {
-        # auth 只放在 location / 里，避免把 certbot 的 HTTP-01 挑战也挡成 401
+        # Put auth only inside location / so certbot's HTTP-01 challenge is not blocked with 401
         auth_basic "SearXNG";
         auth_basic_user_file /etc/nginx/.htpasswd;
 
@@ -437,7 +437,7 @@ server {
 }
 ```
 
-启用并检查：
+Enable and check:
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/searxng.conf /etc/nginx/sites-enabled/searxng.conf
@@ -445,80 +445,80 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-此时访问 `http://search.example.com` 应该弹出 Basic Auth；认证后能看到 SearXNG。
+Visiting `http://search.example.com` should now prompt for Basic Auth; after authentication you should see SearXNG.
 
-### 6.3 申请证书并切到 HTTPS
+### 6.3 Obtain a certificate and switch to HTTPS
 
 ```bash
 sudo certbot --nginx -d search.example.com
 ```
 
-Certbot 会自动修改 Nginx 配置、加 443 和 HTTP→HTTPS 跳转。然后：
+Certbot automatically modifies the Nginx config, adds 443, and adds an HTTP->HTTPS redirect. Then:
 
-1. 把 `core-config/settings.yml` 的 `server.base_url` 改成：
+1. Change `server.base_url` in `core-config/settings.yml` to:
 
    ```yaml
    base_url: "https://search.example.com/"
    ```
 
-2. 重启：
+2. Restart:
 
    ```bash
    cd /opt/searxng
    docker compose restart core
    ```
 
-3. 验证：
+3. Verify:
 
    ```bash
-   curl -fsS -u 'dsh:你的密码' \
+   curl -fsS -u 'dsh:your-password' \
      'https://search.example.com/search?q=test&format=json' \
      | jq '.results | length'
    ```
 
-### 6.4 为什么要加 `X-Real-IP` / `X-Forwarded-For`
+### 6.4 Why add `X-Real-IP` / `X-Forwarded-For`
 
-SearXNG 的 limiter 和日志需要真实客户端 IP。反向代理必须传这两个头；否则所有请求看起来都来自 Nginx，限流会误伤或失效。
+The SearXNG limiter and logs need the real client IP. The reverse proxy must pass these two headers; otherwise all requests appear to come from Nginx, and rate limiting may either misfire or stop working.
 
-### 6.5 如果只想内网访问
+### 6.5 If you only want intranet access
 
-不想配域名和证书时，两个更简单的选择：
+Two simpler options when you do not want to configure a domain and certificate:
 
-- **SSH 隧道**：在客户端执行 `ssh -L 8080:127.0.0.1:8080 user@server`，然后访问本机 `http://127.0.0.1:8080`；
-- **Tailscale / WireGuard**：只在 VPN 内绑定 `127.0.0.1` 或 VPN 地址，不给公网开 8080。
+- **SSH tunnel**: run `ssh -L 8080:127.0.0.1:8080 user@server` on the client, then visit local `http://127.0.0.1:8080`;
+- **Tailscale / WireGuard**: bind `127.0.0.1` or the VPN address only inside the VPN; do not open 8080 to the public internet.
 
-这两种方式都不需要把 SearXNG 裸端口暴露到公网。
+Neither option requires exposing the bare SearXNG port to the public internet.
 
-### 6.6 公共实例的额外注意
+### 6.6 Extra notes for public instances
 
-如果你确实要运行一个公开、无登录的 SearXNG：
+If you really want to run a public SearXNG with no login:
 
-- `server.limiter: true`；
-- `valkey.url` 必须配置；
-- `server.public_instance: true`；
-- 准备好处理滥用、版权和上游引擎封禁；
-- 不要开启不必要的图片代理/大页数，避免内存和带宽被打满；
-- 定期看 `docker compose logs` 和 Valkey 状态。
+- `server.limiter: true`;
+- `valkey.url` must be configured;
+- `server.public_instance: true`;
+- Be prepared for abuse, copyright issues, and upstream engine bans;
+- Do not enable unnecessary image proxying/large page counts, to avoid saturating memory and bandwidth;
+- Check `docker compose logs` and Valkey state regularly.
 
-## 7. 接入 DSH / dsh-search-tools
+## 7. Connect DSH / dsh-search-tools
 
-### 7.1 在设置页配置
+### 7.1 Configure in the settings page
 
-1. 打开 DSH 的 **设置 → 搜索工具 → 搜索**。
-2. 后端选择 `SearXNG`。
-3. 添加实例：
-   - 本机：`http://127.0.0.1:8080`
-   - 反代：`https://search.example.com`
-   - 不要在 URL 里带 `/search`、query 或用户名密码。
-4. 认证：
-   - 没加 Nginx Auth：`none`；
-   - 加了 Nginx Basic：选 `basic`，保存 `dsh:密码`；
-   - 如果前面是 Bearer 网关：选 `bearer`。
-5. 格式建议 `auto`（先 JSON 后 HTML 回退），或强制 `json`。
-6. 点 **测试**，确认返回结构化来源；再 **保存并应用**。
-7. 需要让内置 `web_search` 走它时，在 **概览** 打开 **接管内置搜索**；只使用 `web_research` 时可以不接管。
+1. Open DSH **Settings -> Search Tools -> Search**.
+2. Choose `SearXNG` as the backend.
+3. Add an instance:
+   - Local: `http://127.0.0.1:8080`
+   - Reverse proxy: `https://search.example.com`
+   - Do not include `/search`, a query, or a username/password in the URL.
+4. Authentication:
+   - No Nginx Auth: `none`;
+   - Nginx Basic: choose `basic` and save `dsh:password`;
+   - Bearer gateway in front: choose `bearer`.
+5. Format: `auto` is recommended (JSON first, HTML fallback), or force `json`.
+6. Click **Test** and confirm structured sources are returned; then **Save and apply**.
+7. To route built-in `web_search` through it, enable **Take over built-in search** on **Overview**; if you only use `web_research`, takeover is optional.
 
-对应配置大致如下（实际以设置页写入的 YAML 为准）：
+The corresponding config looks roughly like this (the YAML written by the settings page is authoritative):
 
 ```yaml
 search:
@@ -536,47 +536,47 @@ search:
       deadlineMs: 45000
 ```
 
-### 7.2 常见字段建议
+### 7.2 Common field recommendations
 
-| 字段 | 建议 | 原因 |
+| Field | Recommendation | Reason |
 |---|---|---|
-| `instances` | 1 个主实例，必要时加备用 | 多实例可故障转移 |
-| `auth.type` | 反代 Basic 就选 `basic` | DSH 会带 `Authorization: Basic` |
-| `format` | `auto` | JSON 不可用时回退 HTML |
-| `engines` | 先留空 | 用实例默认引擎，避免写错名字 |
-| `categories` | `general` | 一般网页搜索 |
-| `language` | `zh-CN` 或 `all` | 按使用习惯 |
-| `safesearch` | `1` | 中等安全搜索 |
-| `requestTimeoutMs` | `12000` | 单次请求 |
-| `deadlineMs` | `45000` | 整次搜索预算，不能小于单次超时 |
-| `retries` | `1` | 只重试可重试错误 |
-| `cacheTtlMs` | 按需 | 搜索结果缓存 |
+| `instances` | 1 primary instance, add a backup if needed | Multiple instances allow failover |
+| `auth.type` | `basic` for reverse-proxy Basic | DSH sends `Authorization: Basic` |
+| `format` | `auto` | Falls back to HTML when JSON is unavailable |
+| `engines` | Leave empty first | Uses the instance's default engines; avoids misspelled names |
+| `categories` | `general` | General web search |
+| `language` | `zh-CN` or `all` | Per usage habit |
+| `safesearch` | `1` | Moderate safe search |
+| `requestTimeoutMs` | `12000` | Per request |
+| `deadlineMs` | `45000` | Whole-search budget; must not be smaller than the single-request timeout |
+| `retries` | `1` | Retries only retryable errors |
+| `cacheTtlMs` | As needed | Search result cache |
 
-### 7.3 用模型工具验证
+### 7.3 Verify with a model tool
 
-在 DSH 会话里让模型执行一次搜索，例如：
+In a DSH session, ask the model to run a search, for example:
 
 ```text
-用 web_search 搜索 “SearXNG Docker 官方文档”，给我 3 条来源。
+Use web_search to search for "SearXNG Docker official docs" and give me 3 sources.
 ```
 
-如果使用 `web_research`，它会同时走搜索和抓取；抓取后端由 Fetch 页签决定，和 SearXNG 是分开的。SearXNG 只负责搜索，不负责网页正文抓取。
+If you use `web_research`, it runs search and fetch together; the fetch backend is chosen on the Fetch tab and is separate from SearXNG. SearXNG handles search only, not page body fetching.
 
-### 7.4 用 CLI 验证同一实例
+### 7.4 Verify the same instance with a CLI
 
-`searxng-use-cli` 或自定义脚本可以这样测：
+`searxng-use-cli` or a custom script can test it like this:
 
 ```bash
 export SEARXNG_INSTANCE='https://search.example.com'
-export SEARXNG_BASIC_AUTH='dsh:你的密码'
+export SEARXNG_BASIC_AUTH='dsh:your-password'
 python3 /path/to/searxng-use-cli/scripts/search.py -q 'SearXNG Docker' --format brief
 ```
 
-如果 DSH 能搜到而 CLI 搜不到，优先比较 `base_url`、认证头、代理和实例 URL 是否一致。
+If DSH can search but the CLI cannot, first compare `base_url`, auth headers, proxy, and instance URL for consistency.
 
-## 8. 日常运维
+## 8. Day-to-day operations
 
-### 8.1 查看状态和日志
+### 8.1 Check status and logs
 
 ```bash
 cd /opt/searxng
@@ -585,15 +585,15 @@ docker compose logs --tail=100 core
 docker compose logs --tail=100 valkey
 ```
 
-实时日志：
+Live logs:
 
 ```bash
 docker compose logs -f core
 ```
 
-### 8.2 更新
+### 8.2 Update
 
-先备份（见 8.4），再更新：
+Back up first (see 8.4), then update:
 
 ```bash
 cd /opt/searxng
@@ -602,30 +602,30 @@ docker compose up -d
 docker compose ps
 ```
 
-官方文档的更新流程是 `down` → `pull` → `up -d`；对单机个人实例，直接 `pull` + `up -d` 通常也可以，但如果你改过模板或 `.env`，建议按官方流程先 `down`，避免旧容器残留。
+The official update flow is `down` -> `pull` -> `up -d`; for a single-machine personal instance, direct `pull` + `up -d` usually also works, but if you changed the template or `.env`, use the official flow and `down` first to avoid stale containers.
 
-生产环境不要长期用 `latest`。验证某个版本后，把 `.env` 改成固定 tag：
+Do not use `latest` long-term in production. After verifying a version, change `.env` to a pinned tag:
 
 ```dotenv
 SEARXNG_VERSION=2026.10.19-81371861f
 ```
 
-具体可用 tag 以 Docker Hub / GHCR 为准；升级前看 release notes。
+Available tags depend on Docker Hub / GHCR; read release notes before upgrading.
 
-### 8.3 固定镜像和回滚
+### 8.3 Pin images and roll back
 
-- 在 `.env` 固定 `SEARXNG_VERSION`；
-- 升级前记录当前 tag；
-- 出问题时把 tag 改回旧值，`docker compose up -d`；
-- 配置目录 `core-config` 不要跟着镜像一起删。
+- Pin `SEARXNG_VERSION` in `.env`;
+- Record the current tag before upgrading;
+- On problems, change the tag back to the old value and run `docker compose up -d`;
+- Do not delete the `core-config` config directory together with the image.
 
-### 8.4 备份
+### 8.4 Backup
 
-必须备份：
+Must back up:
 
 - `docker-compose.yml`
 - `.env`
-- `core-config/`（尤其 `settings.yml`）
+- `core-config/` (especially `settings.yml`)
 
 ```bash
 sudo mkdir -p /var/backups/searxng
@@ -634,7 +634,7 @@ tar czf "/var/backups/searxng/searxng-$(date +%F-%H%M).tgz" \
   docker-compose.yml .env core-config
 ```
 
-`core-data` 和 `valkey-data` 是命名卷，通常不是关键数据；如果要完整备份：
+`core-data` and `valkey-data` are named volumes and usually not critical data; for a full backup:
 
 ```bash
 docker run --rm \
@@ -643,50 +643,50 @@ docker run --rm \
   alpine tar czf "/backup/core-data-$(date +%F).tgz" -C /data .
 ```
 
-卷名可能因 Compose 项目名不同而变化，先用 `docker volume ls` 确认。
+Volume names may vary with the Compose project name; confirm first with `docker volume ls`.
 
-恢复时先 `docker compose down`（不要加 `-v`），把配置解压回 `/opt/searxng`，再 `docker compose up -d`。
+To restore, run `docker compose down` first (do not add `-v`), unpack the config back to `/opt/searxng`, then run `docker compose up -d`.
 
-### 8.5 从旧 `searxng-docker` 迁移
+### 8.5 Migrate from the old `searxng-docker`
 
-旧仓库通常是：
+The old repository usually looks like:
 
 ```text
 searxng-docker/
-├── searxng/settings.yml
-├── Caddyfile
-├── docker-compose.yml
-└── .env
++-- searxng/settings.yml
++-- Caddyfile
++-- docker-compose.yml
++-- .env
 ```
 
-官方迁移步骤：
+Official migration steps:
 
-1. 在旧目录外新建一个官方模板环境；
-2. 先让新环境跑起来；
-3. 停止旧环境；
-4. 把 `searxng-docker/searxng/*` 移到新环境的 `core-config/`；
-5. 如果启用了 limiter，把 Valkey 主机名改成 `valkey` 或 `searxng-valkey`；
-6. 把旧 `.env` 里的变量补到新 `.env`；
-7. 验证后再删除旧目录。
+1. Create a new official-template environment outside the old directory;
+2. Get the new environment running first;
+3. Stop the old environment;
+4. Move `searxng-docker/searxng/*` into the new environment's `core-config/`;
+5. If the limiter was enabled, change the Valkey hostname to `valkey` or `searxng-valkey`;
+6. Copy variables from the old `.env` into the new `.env`;
+7. Delete the old directory after verification.
 
-参考：<https://docs.searxng.org/admin/installation-docker.html#migrate-from-searxng-docker>
+Reference: <https://docs.searxng.org/admin/installation-docker.html#migrate-from-searxng-docker>
 
-### 8.6 卸载
+### 8.6 Uninstall
 
-保留数据：
+Keep data:
 
 ```bash
 cd /opt/searxng
 docker compose down
 ```
 
-连卷一起删除（**不可恢复**）：
+Delete volumes too (**irrecoverable**):
 
 ```bash
 docker compose down -v
 ```
 
-删除目录和镜像：
+Delete directory and images:
 
 ```bash
 cd /
@@ -695,15 +695,15 @@ docker image rm docker.io/searxng/searxng:latest
 docker image rm docker.io/valkey/valkey:9-alpine
 ```
 
-执行 `rm -rf` 前先确认路径是 `/opt/searxng`，不要对变量或空路径执行。
+Before running `rm -rf`, confirm the path is `/opt/searxng`; never run it on a variable or an empty path.
 
-## 9. 故障排查
+## 9. Troubleshooting
 
-### 9.1 `format=json` 返回 403
+### 9.1 `format=json` returns 403
 
-**原因**：`search.formats` 没开 `json`，或 limiter 拦截。
+**Cause**: `search.formats` does not enable `json`, or the limiter blocks it.
 
-**处理**：
+**Fix**:
 
 ```bash
 grep -A6 'formats:' core-config/settings.yml
@@ -711,18 +711,18 @@ docker compose restart core
 docker compose logs --tail=50 core
 ```
 
-如果配置正确但仍 403，检查 limiter 日志和反向代理的认证头。
+If the config is correct but it still returns 403, check limiter logs and reverse-proxy auth headers.
 
 ### 9.2 `429 Too Many Requests`
 
-**原因**：limiter 触发；常见于代理没有传真实 IP、短时间大量请求、公共实例被刷。
+**Cause**: the limiter triggered; common when the proxy does not pass the real IP, when there are many requests in a short time, or when a public instance is hammered.
 
-**处理**：
+**Fix**:
 
-- 私有实例：确认 `server.limiter: false`；
-- 公共实例：保留 limiter，检查 Nginx 是否传 `X-Real-IP` / `X-Forwarded-For`；
-- 不要用“关掉 limiter”解决公网滥用；
-- DSH 侧降低并发、增加重试/退避。
+- Private instance: confirm `server.limiter: false`;
+- Public instance: keep the limiter and check whether Nginx passes `X-Real-IP` / `X-Forwarded-For`;
+- Do not "turn off the limiter" to solve public abuse;
+- On the DSH side, reduce concurrency and add retry/backoff.
 
 ### 9.3 Nginx 502 Bad Gateway
 
@@ -732,26 +732,26 @@ docker compose ps
 docker compose logs --tail=100 core
 ```
 
-常见原因：
+Common causes:
 
-- `core` 没启动；
-- 端口不是 8080；
-- 容器绑定在 `127.0.0.1`，Nginx 却访问了错误地址；
-- SELinux 阻止 Nginx 连接本地端口（看 audit 日志）。
+- `core` is not started;
+- The port is not 8080;
+- The container is bound to `127.0.0.1` but Nginx accesses the wrong address;
+- SELinux blocks Nginx from connecting to the local port (check audit logs).
 
-### 9.4 容器启动即退出 / 500
+### 9.4 Container exits immediately on start / 500
 
-看日志：
+Check logs:
 
 ```bash
 docker compose logs --tail=200 core
 ```
 
-常见原因是 `settings.yml` YAML 缩进错误、`secret_key` 为空、`base_url` 非法。把配置改回最小版本再启动，逐段加回。
+Common causes are `settings.yml` YAML indentation errors, an empty `secret_key`, or an invalid `base_url`. Revert the config to the minimal version and start again, adding sections back one at a time.
 
-### 9.5 首页能开，但搜索 0 条
+### 9.5 Home page loads but search returns 0 results
 
-先看 `unresponsive_engines`：
+Check `unresponsive_engines` first:
 
 ```bash
 curl -fsS --get 'http://127.0.0.1:8080/search' \
@@ -760,85 +760,85 @@ curl -fsS --get 'http://127.0.0.1:8080/search' \
   | jq '.unresponsive_engines'
 ```
 
-如果是 `Suspended: CAPTCHA` 或 `too many requests`，是上游引擎限制，不是 Docker 配置。换引擎、换出口 IP 或降低频率。
+If it is `Suspended: CAPTCHA` or `too many requests`, it is an upstream engine limit, not a Docker config issue. Change engines, change the egress IP, or lower the rate.
 
-### 9.6 权限 / SELinux 报错
+### 9.6 Permission / SELinux errors
 
-- 官方 compose 使用 `:Z` 挂载，SELinux 系统不要去掉；
-- 确认 `core-config` 可读；
-- 不要用 `chmod 777`；
-- 看 `docker compose logs core` 里的 ownership warning；
-- 官方入口脚本默认会尝试修正 ownership；如果你改了 `FORCE_OWNERSHIP`，恢复默认或手动修正。
+- The official compose uses `:Z` mounts; do not remove them on SELinux systems;
+- Confirm `core-config` is readable;
+- Do not use `chmod 777`;
+- Check the ownership warning in `docker compose logs core`;
+- The official entry script tries to fix ownership by default; if you changed `FORCE_OWNERSHIP`, restore the default or fix it manually.
 
-### 9.7 端口被占用
+### 9.7 Port already in use
 
 ```bash
 sudo ss -lntp | grep ':8080'
 ```
 
-修改 `.env` 的 `SEARXNG_PORT` 后：
+After changing `SEARXNG_PORT` in `.env`:
 
 ```bash
 docker compose up -d
 ```
 
-注意：改端口后 DSH 实例 URL 也要同步改。
+Note: after changing the port, update the DSH instance URL too.
 
-### 9.8 HTTPS 下页面错乱 / CSRF 失败
+### 9.8 Broken pages / CSRF failures under HTTPS
 
-`server.base_url` 必须和浏览器地址完全一致（协议、域名、端口、结尾 `/`）。改成 HTTPS 后：
+`server.base_url` must exactly match the browser address (scheme, domain, port, trailing `/`). After switching to HTTPS:
 
 ```bash
 docker compose restart core
 ```
 
-清一次浏览器 Cookie 再试。
+Clear browser cookies once and retry.
 
-### 9.9 limiter 报 Valkey 连接失败
+### 9.9 Limiter reports Valkey connection failure
 
-确认：
+Confirm:
 
 ```bash
 docker compose ps
 docker compose logs --tail=100 valkey
 ```
 
-`settings.yml` 里应是：
+`settings.yml` should contain:
 
 ```yaml
 valkey:
   url: valkey://valkey:6379/0
 ```
 
-不是旧教程里的 `redis://redis:6379/0`。
+Not the old guide's `redis://redis:6379/0`.
 
-### 9.10 镜像拉取失败
+### 9.10 Image pull failure
 
-Docker Hub 对匿名拉取有限流。可以改用 GHCR 镜像：
+Docker Hub rate-limits anonymous pulls. You can switch to the GHCR image:
 
 ```yaml
 image: ghcr.io/searxng/searxng:${SEARXNG_VERSION:-latest}
 ```
 
-或者登录 Docker Hub 后重试。不要从不明来源的镜像仓库拉 SearXNG。
+Or log in to Docker Hub and retry. Do not pull SearXNG from an unknown image registry.
 
-## 10. 安全清单
+## 10. Security checklist
 
-上线前逐项确认：
+Confirm each item before going live:
 
-- [ ] `SEARXNG_HOST=127.0.0.1`，公网只开 80/443；
-- [ ] Nginx/Caddy 有 TLS，HTTP 自动跳转 HTTPS；
-- [ ] 有 Basic Auth / VPN / 其他访问控制；
-- [ ] `secret_key` 是随机值，未提交到 Git；
-- [ ] `search.formats` 只开需要的格式（至少 `html` + `json`）；
-- [ ] 公网实例开启 limiter 和 Valkey；
-- [ ] `.env`、`settings.yml` 权限不是 644/777；
-- [ ] 镜像 tag 固定，升级前备份；
-- [ ] 日志里没有凭据；
-- [ ] 知道 SearXNG 不是匿名网络，查询仍会到达上游引擎；
-- [ ] 不把 SearXNG 当作绕过登录、付费墙或验证码的工具。
+- [ ] `SEARXNG_HOST=127.0.0.1`; only 80/443 open publicly;
+- [ ] Nginx/Caddy has TLS and HTTP automatically redirects to HTTPS;
+- [ ] Basic Auth / VPN / other access control in place;
+- [ ] `secret_key` is random and not committed to Git;
+- [ ] `search.formats` enables only needed formats (at least `html` + `json`);
+- [ ] Public instances enable limiter and Valkey;
+- [ ] `.env` and `settings.yml` permissions are not 644/777;
+- [ ] Image tag is pinned and backed up before upgrades;
+- [ ] Logs contain no credentials;
+- [ ] You know SearXNG is not an anonymity network and queries still reach upstream engines;
+- [ ] You do not use SearXNG to bypass logins, paywalls, or CAPTCHAs.
 
-## 11. 附：DSH 配置速查
+## 11. Appendix: DSH config quick reference
 
 ```yaml
 search:
@@ -867,29 +867,29 @@ search:
       cacheTtlMs: 300000
 ```
 
-如果实例没有认证，把 `auth.type` 改成 `none`。如果使用 Bearer 网关，改成 `bearer` 并在 DSH 凭据里保存 token。
+If the instance has no auth, change `auth.type` to `none`. If using a Bearer gateway, change it to `bearer` and store the token in DSH credentials.
 
-## 12. 官方参考
+## 12. Official references
 
-- [SearXNG 容器安装](https://docs.searxng.org/admin/installation-docker.html)
-- [官方 Compose 模板](https://github.com/searxng/searxng/blob/master/container/docker-compose.yml)
-- [官方 `.env.example`](https://github.com/searxng/searxng/blob/master/container/.env.example)
-- [`server:` 设置](https://docs.searxng.org/admin/settings/settings_server.html)
-- [`search:` 设置](https://docs.searxng.org/admin/settings/settings_search.html)
-- [`valkey:` 设置](https://docs.searxng.org/admin/settings/settings_valkey.html)
-- [Nginx 反向代理](https://docs.searxng.org/admin/installation-nginx.html)
+- [SearXNG container installation](https://docs.searxng.org/admin/installation-docker.html)
+- [Official Compose template](https://github.com/searxng/searxng/blob/master/container/docker-compose.yml)
+- [Official `.env.example`](https://github.com/searxng/searxng/blob/master/container/.env.example)
+- [`server:` settings](https://docs.searxng.org/admin/settings/settings_server.html)
+- [`search:` settings](https://docs.searxng.org/admin/settings/settings_search.html)
+- [`valkey:` settings](https://docs.searxng.org/admin/settings/settings_valkey.html)
+- [Nginx reverse proxy](https://docs.searxng.org/admin/installation-nginx.html)
 - [Limiter](https://docs.searxng.org/admin/searx.limiter.html)
-- [搜索 API](https://docs.searxng.org/dev/search_api.html)
-- [Docker Engine 安装](https://docs.docker.com/engine/install/)
-- 配套教程：[Jina Reader Linux Docker 部署与使用](jina-reader-docker-linux.md)
-- 本项目配置：[README · SearXNG 搜索配置](../README.md#searxng-搜索配置)
+- [Search API](https://docs.searxng.org/dev/search_api.html)
+- [Docker Engine installation](https://docs.docker.com/engine/install/)
+- Companion guide: [Jina Reader Linux Docker deployment and usage](jina-reader-docker-linux.md)
+- Project config: [README - SearXNG search settings](../README.md#searxng-search-settings)
 
-## 13. 本文没有替你验证的事
+## 13. What this guide did not verify for you
 
-- 没有在本机启动 Docker 容器；
-- 没有验证你的上游引擎是否被 CAPTCHA/限流；
-- 没有替你申请域名和证书；
-- 没有验证你的云厂商防火墙、SELinux/AppArmor 策略；
-- 没有验证公网滥用防护是否足够。
+- It did not start Docker containers locally;
+- It did not verify whether your upstream engines are CAPTCHA'd/rate-limited;
+- It did not apply for a domain and certificate for you;
+- It did not verify your cloud provider firewall, SELinux/AppArmor policies;
+- It did not verify whether public-abuse protection is sufficient.
 
-这些必须在你的目标主机上按第 5、6 节的验收命令逐项跑一遍。部署完成不等于搜索质量完成；SearXNG 的结果质量取决于上游引擎和你选择的出口网络。
+These must be run item by item on your target host using the acceptance commands in sections 5 and 6. Deployment complete is not search quality complete; SearXNG result quality depends on upstream engines and the egress network you choose.

@@ -1,4 +1,4 @@
-# Release v0.1.7 — Local Direct search
+# Release v0.1.7 - Local Direct search
 
 > **Status: published 2026-10-24.** Tag `v0.1.7` points at `9c58f23`; npm
 > `dsh-search-tools@0.1.7` and GitHub Release `v0.1.7` exist. Do not move or
@@ -61,7 +61,7 @@ Expected evidence (2026-10-24 baseline: **240 passed / 8 live-skipped**):
 ## Fresh-profile smoke
 
 1. Install `dsh-search-tools@0.1.7` into a fresh DSH profile.
-2. Open **Settings → Search Tools → Search**.
+2. Open **Settings -> Search Tools -> Search**.
 3. Select **Local Direct**; verify the local notice and DuckDuckGo/Bing
    checkboxes; no SearXNG instance is required.
 4. Click **Test engines**; confirm at least one engine is reachable.

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### Added
+
 - Added private-first staged research: Stage 1 private search plus targeted lateral/dead-link recovery, non-blocking fan-out offers, and approved Stage 2/3 fan-out.
 - Added external pinned Hound MCP integration (`smart_search` only), public SearXNG round-robin pool, optional SerpApi/SearchApi REST adapters, Wayback/archive.today/Common Crawl, dataset lookup (GitHub/Hugging Face/Internet Archive), and scholarly APIs.
 - Added optional agent-vm visible Edge bridge with egress preflight and bounded vision-subagent challenge solving; no Playwright/headless browser or paid solver services.
@@ -112,7 +116,7 @@
 - 424 offline tests pass (10 live tests skipped); coverage is 91.93% statements,
   86.33% branches, 92.45% functions, and 95.69% lines.
 - Real-browser smoke tests passed on DSH 0.3.0-rc.2 and 0.2.3-alpha.2; both
-  loaded Settings → Search Tools and reported `0.1.11` without console errors.
+  loaded Settings -> Search Tools and reported `0.1.11` without console errors.
 
 ## [0.1.10] - 2026-11-19
 
@@ -230,7 +234,7 @@
 
 - Version metadata and default User-Agents report `0.1.8`.
 - Release workflow verifies the tag matches `package.json`, requires the tag
-  commit on `main`, runs the full Ubuntu/Windows × Node 22/24 matrix before
+  commit on `main`, runs the full Ubuntu/Windows x Node 22/24 matrix before
   publishing, and uses `docs/release-v0.1.8.md` as the GitHub Release body.
 - `pnpm check:package` asserts the built tarball contains both worker entries
   and the host/client entries; CI and the release workflow run it.
@@ -348,7 +352,7 @@
 - `pnpm typecheck`, `pnpm test`, `pnpm build`, and the package checks pass.
 - Default suite: 203 passed / 5 live tests skipped (28 files); the live suite
   with `WIRE_LIVE=1` passes the real-`impit` worker, plain HTTP absolute-form,
-  HTTP→HTTPS redirect, full-runtime readable tests, and `web_research` over
+  HTTP->HTTPS redirect, full-runtime readable tests, and `web_research` over
   three wire-http pages.
 - Added regression coverage for URL-fragment rejection in the runtime and
   absolute-form guard, all known NAT64 forms (including public-embedded
@@ -706,7 +710,7 @@
 
 ### Verified
 
-- M0 on DSH `0.2.1-rc.2`: Settings → Search Tools renders; Save writes
+- M0 on DSH `0.2.1-rc.2`: Settings -> Search Tools renders; Save writes
   `cordis.patch.yml`; authenticated routes return 401 without the browser
   cookie and 200 with it; probe/search-preview work against a mock SearXNG;
   search/fetch takeover and restore work; secret write stays out of YAML.
@@ -726,7 +730,7 @@
   narrow viewport also rendered correctly; tabs wrap instead of clipping.
 - A live Web GUI pass on the product-polish surface: the picker rendered as a
   one-card radiogroup with `Configured`, `Refresh adapters` reported success, the
-  research prompt rendered at 530×272 with current bounds, and at 700px the prompt
+  research prompt rendered at 530x272 with current bounds, and at 700px the prompt
   reflowed to 382px without horizontal overflow. The same pass caught and fixed a
   4px-wide instance URL input caused by the action row consuming the instance
   grid; URL/label now render full width with actions below.

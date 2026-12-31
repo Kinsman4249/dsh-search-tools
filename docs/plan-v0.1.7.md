@@ -1,4 +1,4 @@
-# 0.1.7 — local-direct search backend
+# 0.1.7 - local-direct search backend
 
 ## Goal
 
@@ -17,7 +17,7 @@ worker lifecycle; it does not mean offline search.
 - New adapter id: `search:local-direct`.
 - Runtime: one one-shot Impit worker per retry round, fixed engine origins,
   `followRedirects: false`, no cookies, no auth, no JavaScript.
-- Result cap: 1–20; first page of each enabled engine only.
+- Result cap: 1-20; first page of each enabled engine only.
 - Fusion: Reciprocal Rank Fusion (k=60), URL unwrapping/deduplication, domain
   diversity (`maxPerHost`), partial-engine notes, complete-only caching.
 - Probe: fixed query, reports the reachable engine names; no instance required.
@@ -55,19 +55,19 @@ tests/local-direct-live.spec.ts
 
 ## Slices
 
-1. **Contract and fixtures** — pin fixed origins, no redirect, parser fixtures,
+1. **Contract and fixtures** - pin fixed origins, no redirect, parser fixtures,
    schema/manifest tests, registration/defaults tests.
-2. **Shared worker lifecycle** — extract the one-request worker transport; keep
+2. **Shared worker lifecycle** - extract the one-request worker transport; keep
    wire-http behavior and tests green.
-3. **Worker transport** — local-direct protocol, Impit options, per-engine
+3. **Worker transport** - local-direct protocol, Impit options, per-engine
    bounded reads, per-target error data, fatal runtime errors.
-4. **Engines and parsers** — DDG/Bing URL construction, redirect unwrapping,
+4. **Engines and parsers** - DDG/Bing URL construction, redirect unwrapping,
    ad filtering, title/snippet cleanup, domain filters.
-5. **Fusion/runtime** — RRF, domain diversity, cache, per-engine rate gates,
+5. **Fusion/runtime** - RRF, domain diversity, cache, per-engine rate gates,
    retries, deadline/abort, partial notes, probe.
-6. **UI/status** — checkboxes field, `sources` count, instance-less probe,
+6. **UI/status** - checkboxes field, `sources` count, instance-less probe,
    locales/styles, Overview/Diagnostics compatibility.
-7. **Verification and release** — fixture tests, live enabled engines,
+7. **Verification and release** - fixture tests, live enabled engines,
    `web_research`, worker cleanup, GUI, full `pnpm release`, docs, version
    `0.1.7`, release guide, commit/tag/publish when authorized.
 

@@ -1,72 +1,72 @@
-# Jina Reader Linux Docker 部署与使用教程
+# Jina Reader Linux Docker deployment and usage guide
 
-> 适用对象：在 Linux 上自建 Jina Reader，并把它接入 `dsh-search-tools` / DeepSeek Harness 的 `web_fetch`、`web_research`。
+> Audience: self-host Jina Reader on Linux and connect it to `dsh-search-tools` / DeepSeek Harness `web_fetch` and `web_research`.
 >
-> 本文以 Jina Reader 开源分支（`jina-ai/reader`）当前 `main` 分支和官方镜像 `ghcr.io/jina-ai/reader:oss` 为准，配置核对日期：**2026-10-23**。
+> This guide follows the Jina Reader open-source branch (`jina-ai/reader`) current `main` branch and the official image `ghcr.io/jina-ai/reader:oss`; configuration checked on **2026-10-23**.
 >
-> 说明：编写本文的开发机没有安装 Docker，所以容器命令没有在本机实际启动；镜像、端口、API 头和缓存变量均按官方 README、`CONTRIBUTING.md` 和源码核对，并给出逐步验收命令。首次上线请先在测试机验证。
+> Note: the development machine used to write this guide did not have Docker installed, so the container commands were not actually started locally; the image, ports, API headers, and cache variables were checked against the official README, `CONTRIBUTING.md`, and source code, with step-by-step acceptance commands. Before going live, verify on a test machine first.
 
-## 1. 先看清：Jina Reader 是什么，不是什么
+## 1. First, understand what Jina Reader is and is not
 
-Jina Reader 把任意 URL 转成适合 LLM 读取的内容：
+Jina Reader turns any URL into content suitable for LLM reading:
 
 ```text
-目标网页 / PDF / Office 文件
-        │
-        ▼
-┌──────────────────────────────────────┐
-│ Jina Reader 容器                    │
-│  - headless Chrome（browser）        │
-│  - curl / auto 轻量抓取              │
-│  - PDF.js / LibreOffice              │
-│  - Markdown / HTML / text 输出       │
-└──────────────────────────────────────┘
-        │  JSON: data.content / data.html / data.text
-        ▼
+Target web page / PDF / Office file
+        |
+        v
++--------------------------------------+
+| Jina Reader container                |
+|  - headless Chrome (browser)         |
+|  - curl / auto lightweight fetching  |
+|  - PDF.js / LibreOffice              |
+|  - Markdown / HTML / text output     |
++--------------------------------------+
+        |  JSON: data.content / data.html / data.text
+        v
 DSH web_fetch / web_research
 ```
 
-它**是**：
+It **is**:
 
-- 一个可以把网页、PDF、Word/Excel/PowerPoint 转成 Markdown 的抓取服务；
-- 支持 headless Chrome，因此能处理大量 SPA/CSR 页面；
-- 支持 CSS 选择器、iframe、Shadow DOM、缓存控制和超时；
-- 可以在本机/内网自托管，页面内容不必经过 Jina 的 SaaS。
+- A fetch service that turns web pages, PDFs, and Word/Excel/PowerPoint files into Markdown;
+- Supports headless Chrome, so it handles many SPA/CSR pages;
+- Supports CSS selectors, iframes, Shadow DOM, cache control, and timeouts;
+- Can be self-hosted on localhost/intranet so page content need not go through Jina's SaaS.
 
-它**不是**：
+It **is not**:
 
-- 不是登录态浏览器，不会替你登录、绕过付费墙或破解验证码；
-- 不是匿名代理，Reader 仍然会用自己的出口 IP 访问目标站点；
-- 不是完整 SSRF 防护。Reader 会重新解析目标 DNS，也可能跟随重定向/浏览器跳转，所以自托管时必须限制它的网络出口；
-- 开源 OSS 镜像默认没有给公网直接使用的认证/限流层。**不要**把 `3000` 端口直接暴露到公网。
+- A logged-in browser; it will not log in for you, bypass paywalls, or solve CAPTCHAs;
+- An anonymous proxy; the Reader still visits the target site with its own egress IP;
+- Complete SSRF protection. The Reader re-resolves the target DNS and may follow redirects/browser navigation, so a self-hosted Reader must restrict its network egress;
+- The open-source OSS image has no authentication/rate-limit layer for direct public use by default. **Do not** expose port `3000` directly to the public internet.
 
-官方资料：
+Official references:
 
-- [Jina Reader 仓库](https://github.com/jina-ai/reader)
-- [Self-host with Docker（README）](https://github.com/jina-ai/reader#self-host-with-docker)
-- [环境变量表](https://github.com/jina-ai/reader/blob/main/CONTRIBUTING.md#environment-variables)
-- [支持的请求头源码](https://github.com/jina-ai/reader/blob/main/src/dto/crawler-options.ts)
-- [Reader API 文档](https://r.jina.ai/docs)
+- [Jina Reader repository](https://github.com/jina-ai/reader)
+- [Self-host with Docker (README)](https://github.com/jina-ai/reader#self-host-with-docker)
+- [Environment variable table](https://github.com/jina-ai/reader/blob/main/CONTRIBUTING.md#environment-variables)
+- [Supported request headers source](https://github.com/jina-ai/reader/blob/main/src/dto/crawler-options.ts)
+- [Reader API docs](https://r.jina.ai/docs)
 
-## 2. 前提条件
+## 2. Prerequisites
 
-### 2.1 系统和资源
+### 2.1 System and resources
 
-官方镜像同时提供 amd64 / arm64 版本。建议：
+The official image provides both amd64 and arm64 builds. Recommended:
 
-| 项目 | 最低 | 建议 |
+| Item | Minimum | Recommended |
 |---|---:|---:|
-| Linux | 能运行 Docker 的 x86_64/arm64 | Debian 12/13、Ubuntu 22.04/24.04 |
-| CPU | 1 核 | 2 核以上 |
-| 内存 | 1 GB | 2 GB 以上 |
-| 共享内存 `/dev/shm` | Docker 默认 64 MB 不够 | `--shm-size=1g` 或 Compose `shm_size: 1gb` |
-| 磁盘 | 1 GB | 3 GB 以上（镜像本身包含 Chrome/LibreOffice） |
+| Linux | x86_64/arm64 capable of running Docker | Debian 12/13, Ubuntu 22.04/24.04 |
+| CPU | 1 core | 2+ cores |
+| Memory | 1 GB | 2 GB+ |
+| Shared memory `/dev/shm` | Docker default 64 MB is insufficient | `--shm-size=1g` or Compose `shm_size: 1gb` |
+| Disk | 1 GB | 3 GB+ (the image itself includes Chrome/LibreOffice) |
 
-Chrome 对 `/dev/shm` 很敏感；共享内存太小会出现 `Target closed`、`Page crashed` 或随机超时。Compose 里的 `shm_size` 不是可选项，建议保留。
+Chrome is sensitive to `/dev/shm`; too little shared memory causes `Target closed`, `Page crashed`, or random timeouts. `shm_size` in Compose is not optional; keep it.
 
-### 2.2 安装 Docker
+### 2.2 Install Docker
 
-以 Debian / Ubuntu 为例：
+Using Debian / Ubuntu as an example:
 
 ```bash
 sudo apt-get update
@@ -91,7 +91,7 @@ sudo systemctl enable --now docker
 sudo usermod -aG docker "$USER"
 ```
 
-重新登录（或 `newgrp docker`）后验证：
+After logging in again (or running `newgrp docker`), verify:
 
 ```bash
 docker version
@@ -99,28 +99,28 @@ docker compose version
 docker run --rm hello-world
 ```
 
-官方安装文档：<https://docs.docker.com/engine/install/>
+Official installation docs: <https://docs.docker.com/engine/install/>
 
-### 2.3 端口规划
+### 2.3 Port plan
 
-镜像暴露两个端口：
+The image exposes two ports:
 
-| 容器端口 | 协议 | 用途 |
+| Container port | Protocol | Purpose |
 |---:|---|---|
-| `8080` | HTTP/2 cleartext（h2c） | Cloud Run 等生产环境使用；普通 `curl` 需要 `--http2-prior-knowledge` |
-| `8081` | HTTP/1.1 | 普通 `curl`、浏览器、Nginx 反代使用 |
+| `8080` | HTTP/2 cleartext (h2c) | Used by Cloud Run and similar production environments; plain `curl` needs `--http2-prior-knowledge` |
+| `8081` | HTTP/1.1 | Used by plain `curl`, browsers, and Nginx reverse proxy |
 
-**给 DSH / Nginx 用的请映射 `8081`。** 如果你把 `8080` 映射给普通 `curl`，很可能得到连接重置或空响应，不是服务没起来，而是协议不匹配。
+**Map `8081` for DSH / Nginx.** If you map `8080` to plain `curl`, you will likely get a connection reset or empty response; the service is up, but the protocol does not match.
 
-本教程统一使用：
+This guide uses:
 
 ```text
-宿主机 127.0.0.1:3000  ->  容器 8081/tcp
+Host 127.0.0.1:3000  ->  container 8081/tcp
 ```
 
-## 3. 启动 Reader
+## 3. Start the Reader
 
-### 3.1 目录
+### 3.1 Directory
 
 ```bash
 sudo mkdir -p /opt/jina-reader
@@ -128,9 +128,9 @@ sudo chown -R "$USER":"$USER" /opt/jina-reader
 cd /opt/jina-reader
 ```
 
-### 3.2 Compose 文件
+### 3.2 Compose file
 
-创建 `compose.yaml`：
+Create `compose.yaml`:
 
 ```yaml
 name: jina-reader
@@ -141,18 +141,18 @@ services:
     container_name: jina-reader
     restart: unless-stopped
 
-    # 只绑定本机；由 Nginx / SSH 隧道 / VPN 访问
+    # Bind to localhost only; access via Nginx / SSH tunnel / VPN
     ports:
       - "127.0.0.1:3000:8081"
 
-    # Chrome 需要足够的共享内存
+    # Chrome needs enough shared memory
     shm_size: "1gb"
 
-    # 资源上限按机器调整；太小会导致 Chrome 被 OOM kill
+    # Adjust resource limits to the machine; too small and Chrome gets OOM-killed
     mem_limit: "2g"
     cpus: "2.0"
 
-    # 默认无持久化数据；如需 S3 兼容缓存，见 7.2
+    # No persistent data by default; for S3-compatible cache, see 7.2
     # environment:
     #   GCP_STORAGE_ENDPOINT: https://s3.example.com
     #   GCP_STORAGE_BUCKET: reader-cache
@@ -160,7 +160,7 @@ services:
     #   GCP_STORAGE_SECRET_KEY: ...
 ```
 
-启动：
+Start:
 
 ```bash
 docker compose up -d
@@ -168,9 +168,9 @@ docker compose ps
 docker compose logs -f reader
 ```
 
-日志出现监听信息后，`Ctrl-C` 退出日志（不会停止容器）。
+Once the logs show the listening message, `Ctrl-C` exits the logs (it does not stop the container).
 
-### 3.3 不用 Compose 的等价命令
+### 3.3 Equivalent command without Compose
 
 ```bash
 docker run -d \
@@ -183,24 +183,24 @@ docker run -d \
   ghcr.io/jina-ai/reader:oss
 ```
 
-`--rm` 只适合临时试跑；生产用 `--restart unless-stopped`，不要用 `--rm`。
+`--rm` is only suitable for temporary trial runs; use `--restart unless-stopped` in production, not `--rm`.
 
-### 3.4 第一次验收
+### 3.4 First acceptance check
 
-先测最简单的 GET：
+Test the simplest GET first:
 
 ```bash
 curl -fsS 'http://127.0.0.1:3000/https://example.com/' | head -40
 ```
 
-应该看到 Markdown 文本（可能包含 `Title:`、`URL Source:` 和正文）。如果失败：
+You should see Markdown text (possibly including `Title:`, `URL Source:`, and the body). If it fails:
 
-- 连接被重置：检查是不是把 `8080` 映射给了普通 curl；改用 `8081`；
-- `Connection refused`：`docker compose ps` 看容器是否 Up；
-- 容器启动即退出：`docker compose logs --tail=100 reader`；
-- 目标站点超时：换 `https://example.com/` 先排除目标站点问题。
+- Connection reset: check whether you mapped `8080` to plain curl; use `8081`;
+- `Connection refused`: check `docker compose ps` to see whether the container is Up;
+- Container exits immediately on start: `docker compose logs --tail=100 reader`;
+- Target site timeout: try `https://example.com/` first to rule out the target site.
 
-再测 DSH 实际使用的 POST + JSON 形式：
+Then test the POST + JSON form that DSH actually uses:
 
 ```bash
 curl -fsS -X POST 'http://127.0.0.1:3000/' \
@@ -213,22 +213,22 @@ curl -fsS -X POST 'http://127.0.0.1:3000/' \
   | jq '{code, status, title: .data.title, chars: (.data.content | length)}'
 ```
 
-期望 `code/status` 为成功值，`data.content` 非空。DSH 的 Jina adapter 读取的正是 `data.content`（Markdown 模式）、`data.html`（HTML 模式）或 `data.text`（text 模式）。
+Expect `code/status` to be success values and `data.content` to be non-empty. The DSH Jina adapter reads exactly `data.content` (Markdown mode), `data.html` (HTML mode), or `data.text` (text mode).
 
-> 如果这里返回 401/403，而你是直连本地 Reader，通常不是 Reader 的认证，而是目标站点或代理层的问题；先看 `docker compose logs`。如果是托管 `https://r.jina.ai/`，401/403 才优先检查 API key。
+> If this returns 401/403 while you are calling a local Reader directly, it is usually not Reader authentication but a target site or proxy issue; check `docker compose logs` first. For hosted `https://r.jina.ai/`, 401/403 should first prompt an API key check.
 
-## 4. API 使用方法
+## 4. API usage
 
-### 4.1 两种基本形式
+### 4.1 Two basic forms
 
-**GET：URL 直接拼在 Reader 地址后面**
+**GET: append the URL directly after the Reader address**
 
 ```bash
 curl -fsS 'http://127.0.0.1:3000/https://en.wikipedia.org/wiki/Artificial_intelligence' \
   | head -60
 ```
 
-**POST：把目标 URL 放在表单 `url` 字段**
+**POST: put the target URL in the form `url` field**
 
 ```bash
 curl -fsS -X POST 'http://127.0.0.1:3000/' \
@@ -238,46 +238,46 @@ curl -fsS -X POST 'http://127.0.0.1:3000/' \
   | jq '.data.content' -r | head -40
 ```
 
-DSH 使用的是 **POST + `url=` 表单**，这样目标 URL 里的 `#`、`?` 和特殊字符不会被错误拆分，也更适合 SPA 的 hash 路由。
+DSH uses **POST + `url=` form**, so `#`, `?`, and special characters in the target URL are not mis-split, and it also suits SPA hash routes.
 
-### 4.2 响应格式
+### 4.2 Response formats
 
-- 不加 `Accept: application/json`：通常返回纯文本/Markdown；
-- 加 `Accept: application/json`：返回 JSON 包装，正文在 `data.content`（或 `data.html` / `data.text`）；
-- `X-Respond-With: markdown`：Markdown；
-- `X-Respond-With: html`：HTML；
-- `X-Respond-With: text`：纯文本；
-- 一些版本还支持 `frontmatter`、`screenshot`、`pageshot` 等，具体以 `https://r.jina.ai/docs` 和你运行的 OSS 版本为准。
+- Without `Accept: application/json`: usually returns plain text/Markdown;
+- With `Accept: application/json`: returns a JSON envelope with the body in `data.content` (or `data.html` / `data.text`);
+- `X-Respond-With: markdown`: Markdown;
+- `X-Respond-With: html`: HTML;
+- `X-Respond-With: text`: plain text;
+- Some versions also support `frontmatter`, `screenshot`, `pageshot`, etc.; consult `https://r.jina.ai/docs` and the OSS version you run.
 
-### 4.3 常用请求头
+### 4.3 Common request headers
 
-| 请求头 | 示例 | 作用 |
+| Header | Example | Purpose |
 |---|---|---|
-| `X-Respond-With` | `markdown` | 输出 Markdown；也支持 `html` / `text` |
-| `X-Engine` | `browser` | 强制 headless Chrome；`auto` 由 Reader 选择 |
-| `X-Timeout` | `30` | Reader 等待预算，最大 180 秒 |
-| `X-Wait-For-Selector` | `main` | 等某个 CSS 元素出现再提取 |
-| `X-Target-Selector` | `article` | 只提取匹配元素 |
-| `X-Remove-Selector` | `nav, .ads` | 提取前移除导航/广告 |
-| `X-No-Cache` | `true` | 绕过缓存，要求实时抓取 |
-| `X-With-Iframe` | `true` | 包含 iframe 内容 |
-| `X-With-Shadow-Dom` | `true` | 包含 Shadow DOM 内容 |
-| `X-Locale` | `zh-CN` | 浏览器 locale |
-| `X-User-Agent` | `Mozilla/5.0 ...` | 覆盖目标页 UA |
-| `X-Retain-Images` | `none` / `all` | 是否保留图片 |
-| `X-Retain-Links` | `all` / `none` | 是否保留链接 |
-| `X-Proxy-Url` | `http://proxy:8080` | 指定上游代理；**高风险，见第 6 节** |
+| `X-Respond-With` | `markdown` | Output Markdown; also supports `html` / `text` |
+| `X-Engine` | `browser` | Force headless Chrome; `auto` lets the Reader choose |
+| `X-Timeout` | `30` | Reader wait budget, max 180 seconds |
+| `X-Wait-For-Selector` | `main` | Wait for a CSS element before extracting |
+| `X-Target-Selector` | `article` | Extract only matching elements |
+| `X-Remove-Selector` | `nav, .ads` | Remove navigation/ads before extraction |
+| `X-No-Cache` | `true` | Bypass cache and require a live fetch |
+| `X-With-Iframe` | `true` | Include iframe content |
+| `X-With-Shadow-Dom` | `true` | Include Shadow DOM content |
+| `X-Locale` | `zh-CN` | Browser locale |
+| `X-User-Agent` | `Mozilla/5.0 ...` | Override target page UA |
+| `X-Retain-Images` | `none` / `all` | Whether to keep images |
+| `X-Retain-Links` | `all` / `none` | Whether to keep links |
+| `X-Proxy-Url` | `http://proxy:8080` | Specify an upstream proxy; **high risk, see section 6** |
 
-注意：
+Notes:
 
-- `X-Timeout` 是 Reader 的等待预算，不是 DSH 的硬超时。DSH 外层还有 `web_fetch` 的 30 秒工具超时；把 Reader 调到 30 秒以上时，必须同时调高 DSH `tool-web.fetchTimeoutMs`。
-- `X-Engine: browser` 更慢但能执行 JS；静态页可以先用默认 `auto`。
-- `X-With-Iframe` / `X-With-Shadow-Dom` 会增加抓取时间和失败概率，只在目标页确实需要时打开。
-- `X-Proxy-Url` 可以让 Reader 访问内网代理；不要把带这个能力的 Reader 暴露给不可信用户。
+- `X-Timeout` is the Reader's wait budget, not DSH's hard timeout. DSH also has the outer `web_fetch` 30-second tool timeout; if you set the Reader above 30 seconds, you must also raise DSH `tool-web.fetchTimeoutMs`.
+- `X-Engine: browser` is slower but executes JS; static pages can use the default `auto` first.
+- `X-With-Iframe` / `X-With-Shadow-Dom` increase fetch time and failure probability; enable only when the target page really needs them.
+- `X-Proxy-Url` lets the Reader access intranet proxies; do not expose a Reader with this capability to untrusted users.
 
-### 4.4 SPA / hash 路由
+### 4.4 SPA / hash routes
 
-对于 `https://example.com/#/route` 这类 hash 路由，必须用 POST，且对 `url` 做表单编码：
+For hash routes such as `https://example.com/#/route`, you must use POST and form-encode `url`:
 
 ```bash
 curl -fsS -X POST 'http://127.0.0.1:3000/' \
@@ -289,7 +289,7 @@ curl -fsS -X POST 'http://127.0.0.1:3000/' \
   | jq -r '.data.content' | head -80
 ```
 
-### 4.5 CSS 选择器和等待
+### 4.5 CSS selectors and waiting
 
 ```bash
 curl -fsS -X POST 'http://127.0.0.1:3000/' \
@@ -303,11 +303,11 @@ curl -fsS -X POST 'http://127.0.0.1:3000/' \
   | jq -r '.data.content' | head -100
 ```
 
-选择器写法是 CSS 选择器；`X-Remove-Selector` 支持逗号分隔的多个选择器。选择器写错不会让请求一定失败，但可能得到空正文或整页正文，先用 `curl` 小样本确认。
+Selectors are CSS selectors; `X-Remove-Selector` supports comma-separated selectors. A bad selector does not necessarily fail the request, but may yield an empty body or the whole page; confirm with a small `curl` sample first.
 
 ### 4.6 PDF / Office
 
-镜像内置 Chrome、PDF.js 和 LibreOffice，并带 CJK 字体。直接抓 PDF 或 Office 文件：
+The image includes Chrome, PDF.js, and LibreOffice, plus CJK fonts. Fetch a PDF or Office file directly:
 
 ```bash
 curl -fsS -X POST 'http://127.0.0.1:3000/' \
@@ -317,16 +317,16 @@ curl -fsS -X POST 'http://127.0.0.1:3000/' \
   | jq -r '.data.content' | head -80
 ```
 
-如果 PDF 解析失败，先确认：
+If PDF parsing fails, first confirm:
 
-- URL 本身可访问（不是登录后/付费墙后的文件）；
-- 文件不是扫描图片且没有可提取文本；
-- 容器内存足够（PDF.js/Office 转换会吃内存）；
-- 目标站点没有拦截 Reader 的 UA/IP。
+- The URL itself is accessible (not a file behind login/paywall);
+- The file is not a scanned image with no extractable text;
+- The container has enough memory (PDF.js/Office conversion consumes memory);
+- The target site does not block the Reader's UA/IP.
 
-### 4.7 缓存
+### 4.7 Cache
 
-默认 OSS 容器是**无状态、无缓存**的：每次请求都实抓目标 URL。需要缓存时，官方支持 S3 兼容存储，用这些环境变量：
+The default OSS container is **stateless and uncached**: every request fetches the target URL live. When caching is needed, the official image supports S3-compatible storage through these environment variables:
 
 ```yaml
 environment:
@@ -334,57 +334,57 @@ environment:
   GCP_STORAGE_BUCKET: reader-cache
   GCP_STORAGE_ACCESS_KEY: "..."
   GCP_STORAGE_SECRET_KEY: "..."
-  GCP_STORAGE_REGION: us-east-1   # 可选
+  GCP_STORAGE_REGION: us-east-1   # optional
 ```
 
-配置后重启容器：
+After configuring, restart the container:
 
 ```bash
 docker compose up -d
 ```
 
-需要强制新鲜内容时加：
+To force fresh content, add:
 
 ```bash
 -H 'X-No-Cache: true'
 ```
 
-> 变量名带 `GCP_` 是历史命名；实际可以指向 MinIO 或其他 S3 兼容服务。缓存桶的权限、生命周期和敏感内容保留策略由你负责。
+> The `GCP_` variable names are historical; they can actually point to MinIO or other S3-compatible services. Cache bucket permissions, lifecycle, and sensitive-content retention policy are your responsibility.
 
-### 4.8 典型错误
+### 4.8 Typical errors
 
-| 现象 | 可能原因 | 处理 |
+| Symptom | Likely cause | Handling |
 |---|---|---|
-| 连接重置 / 空响应 | 把 `8080` h2c 当 HTTP/1.1 用 | 改映射 `8081`，或 curl 加 `--http2-prior-knowledge` |
-| 401/403 | 托管 API key 无效；反向代理 Bearer 不匹配；目标站点拒绝 | 分别检查 `Authorization`、Nginx 日志、目标 URL |
-| 429 | 托管服务限流；自建反代限流 | 降低频率；自建时检查 Nginx `limit_req` |
-| 504/超时 | 目标页慢、`X-Timeout` 太短、Chrome 资源不足 | 提高超时/内存，先用 `example.com` 排除目标问题 |
-| `data.content` 为空 | 选择器错误、目标页只有 JS 内容、反爬 | 改 `browser`、加等待选择器，或换目标 |
-| PDF 乱码/失败 | 扫描件、字体、内存、文件受保护 | 换源、加内存、确认不是付费墙 |
-| 容器被 OOM kill | 内存太小、Chrome 多标签 | 加内存，限制并发 |
+| Connection reset / empty response | Using `8080` h2c as HTTP/1.1 | Map `8081`, or add `--http2-prior-knowledge` to curl |
+| 401/403 | Invalid hosted API key; reverse-proxy Bearer mismatch; target site rejects | Check `Authorization`, Nginx logs, and the target URL separately |
+| 429 | Hosted service rate limit; self-built reverse-proxy rate limit | Lower frequency; check Nginx `limit_req` for self-hosted |
+| 504/timeout | Slow target page, `X-Timeout` too short, insufficient Chrome resources | Raise timeout/memory; try `example.com` first to rule out target issues |
+| Empty `data.content` | Bad selector, JS-only target page, anti-bot | Switch to `browser`, add a wait selector, or change target |
+| PDF garbled/fails | Scanned file, fonts, memory, protected file | Change source, add memory, confirm it is not behind a paywall |
+| Container OOM-killed | Too little memory, many Chrome tabs | Add memory, limit concurrency |
 
-## 5. 接入 DSH / dsh-search-tools
+## 5. Connect DSH / dsh-search-tools
 
-### 5.1 在设置页配置
+### 5.1 Configure in the settings page
 
-1. 打开 DSH 的 **设置 → 搜索工具 → 抓取**。
-2. 后端选择 **Jina Reader**。
-3. Endpoint：
-   - 本机 Reader：`http://127.0.0.1:3000/`
-   - 反代 Reader：`https://reader.example.com/`
-   - 托管 Jina：`https://r.jina.ai/`
-4. API key：
-   - 本机无认证 Reader：留空；
-   - 反代 Bearer：填与 Nginx 一致的 token；
-   - 托管 Jina：填 `JINA_API_KEY`。
-5. Fetch engine：需要 JS 渲染选 `browser`；静态页可以先 `auto`。
-6. Response mode：一般 `markdown`；需要 HTML 交给本地 Readability 时选 `html`。
-7. Timeout：默认 `25000` ms；如果目标站很慢，可调到 30000–60000，同时看 5.4。
-8. 按需打开 `noCache`、`includeIframes`、`includeShadowDom`、选择器和图片/链接保留。
-9. 先点 **测试**，确认返回正文；再 **保存并应用**。
-10. 需要接管内置 `web_fetch` 时，在 **概览** 打开 **接管内置抓取**；只用 `web_research` 时可以不接管。
+1. Open DSH **Settings -> Search Tools -> Fetch**.
+2. Choose **Jina Reader** as the backend.
+3. Endpoint:
+   - Local Reader: `http://127.0.0.1:3000/`
+   - Reverse-proxy Reader: `https://reader.example.com/`
+   - Hosted Jina: `https://r.jina.ai/`
+4. API key:
+   - Local Reader without auth: leave empty;
+   - Reverse-proxy Bearer: enter the same token as Nginx;
+   - Hosted Jina: enter `JINA_API_KEY`.
+5. Fetch engine: choose `browser` when JS rendering is needed; static pages can start with `auto`.
+6. Response mode: usually `markdown`; choose `html` when HTML should go to local Readability.
+7. Timeout: default `25000` ms; if the target site is slow, raise to 30000-60000, and see 5.4.
+8. Enable `noCache`, `includeIframes`, `includeShadowDom`, selectors, and image/link retention as needed.
+9. Click **Test** first and confirm the body is returned; then **Save and apply**.
+10. To take over built-in `web_fetch`, enable **Take over built-in fetch** on **Overview**; if you only use `web_research`, takeover is optional.
 
-### 5.2 本机接入示例
+### 5.2 Local connection example
 
 ```yaml
 fetch:
@@ -403,119 +403,119 @@ fetch:
       retainLinks: all
 ```
 
-`endpoint` 是 loopback 时允许明文 HTTP；远程 endpoint 必须是 HTTPS，这是 DSH 适配器的硬校验。
+Plain HTTP is allowed when `endpoint` is loopback; a remote endpoint must be HTTPS. This is a hard validation in the DSH adapter.
 
-### 5.3 和 SearXNG 的分工
+### 5.3 Division of work with SearXNG
 
-- SearXNG 负责 **搜索**：`web_search`、`web_research` 的搜索阶段；
-- Jina Reader 负责 **抓取**：`web_fetch`、`web_research` 的正文抓取阶段；
-- 两者可以同时启用，但抓取后端只有一个当前选中项。切换抓取后端不影响搜索配置。
+- SearXNG handles **search**: the search phase of `web_search` and `web_research`;
+- Jina Reader handles **fetch**: the body-fetch phase of `web_fetch` and `web_research`;
+- Both can be enabled at once, but there is only one currently selected fetch backend. Switching the fetch backend does not affect search config.
 
-### 5.4 超时链路
-
-```text
-DSH web_fetch 工具超时（默认 30s）
-  └─ jina-reader 本地 timeoutMs（默认 25s）
-       └─ Reader 的 X-Timeout（本地 timeoutMs - 1s）
-            └─ 目标站点响应
-```
-
-如果你把 Reader 的 `timeoutMs` 设为 60s：
-
-1. jina-reader 会发 `X-Timeout: 59`；
-2. 但 DSH 的 `web_fetch` 默认 30s 仍会先返回 `TOOL_TIMEOUT`；
-3. 必须同时调高 DSH 的 `tool-web.fetchTimeoutMs`，否则 Reader 根本等不到 59s。
-
-不要只调 Reader 一侧就以为“已经支持长任务”。
-
-### 5.5 用模型验证
-
-在 DSH 会话里：
+### 5.4 Timeout chain
 
 ```text
-用 web_fetch 抓取 https://example.com/，告诉我页面标题。
+DSH web_fetch tool timeout (default 30s)
+  +-- jina-reader local timeoutMs (default 25s)
+       +-- Reader X-Timeout (local timeoutMs - 1s)
+            +-- Target site response
 ```
 
-或者在 `web_research` 里让模型先搜索再抓正文。验证时看：
+If you set the Reader's `timeoutMs` to 60s:
 
-- 设置页 **测试** 是否通过；
-- `web_fetch` 是否返回标题/正文；
-- 日志里是否出现 `JINA_TIMEOUT`、`JINA_BAD_RESPONSE`、`JINA_TARGET_BLOCKED` 等错误码；
-- 目标 URL 是否是公网地址（DSH 会拒绝 loopback/私有地址，这是预期行为）。
+1. jina-reader sends `X-Timeout: 59`;
+2. But DSH `web_fetch`'s default 30s still returns `TOOL_TIMEOUT` first;
+3. You must also raise DSH `tool-web.fetchTimeoutMs`, otherwise the Reader never gets to wait 59s.
 
-### 5.6 托管 Jina 与自托管的区别
+Do not tune only the Reader side and assume "long tasks are supported".
 
-| 项目 | 托管 `https://r.jina.ai/` | 自托管 `http://127.0.0.1:3000/` |
+### 5.5 Verify with a model
+
+In a DSH session:
+
+```text
+Use web_fetch to fetch https://example.com/ and tell me the page title.
+```
+
+Or use `web_research` and ask the model to search first and then fetch bodies. When verifying, check:
+
+- Whether the settings page **Test** passes;
+- Whether `web_fetch` returns a title/body;
+- Whether logs show `JINA_TIMEOUT`, `JINA_BAD_RESPONSE`, `JINA_TARGET_BLOCKED`, etc.;
+- Whether the target URL is a public address (DSH rejects loopback/private addresses; this is expected).
+
+### 5.6 Hosted Jina vs self-hosted
+
+| Item | Hosted `https://r.jina.ai/` | Self-hosted `http://127.0.0.1:3000/` |
 |---|---|---|
-| 数据路径 | 目标 URL 发给 Jina | 页面在本地 Reader 内抓取 |
-| API key | 建议配置；匿名有限流 | 通常不需要；反代可加 Bearer |
-| 限流 | Jina 侧 | 默认无内置限流；自己加 Nginx |
-| 认证 | API key | 默认未配置访问控制；必须限制访问 |
-| 能力/版本 | Jina 统一维护 | 取决于你拉的 `oss` 镜像 |
-| 缓存 | 可能有服务端缓存 | 默认无状态；可选 S3 |
-| 出口 IP | Jina 的 IP | 你的服务器 IP |
+| Data path | Target URL sent to Jina | Page fetched inside the local Reader |
+| API key | Recommended; anonymous has rate limits | Usually not needed; reverse proxy can add Bearer |
+| Rate limit | On Jina's side | No built-in limit by default; add Nginx yourself |
+| Auth | API key | Access control unconfigured by default; must restrict access |
+| Capability/version | Maintained centrally by Jina | Depends on the `oss` image you pull |
+| Cache | May have server-side cache | Stateless by default; optional S3 |
+| Egress IP | Jina's IP | Your server IP |
 
-## 6. 生产安全：把它当“会访问任意 URL 的服务”
+## 6. Production security: treat it as "a service that visits arbitrary URLs"
 
-这是本文最重要的一节。Jina Reader 的功能本质上就是“让服务端访问用户给的 URL”。DSH 会在发出前做公网目标守卫，但 Reader 仍会重新解析 DNS、跟随重定向和浏览器跳转，因此：
+This is the most important section of this guide. Jina Reader's function is fundamentally "let the server visit a URL supplied by the user". DSH does a public-target guard before sending, but the Reader still re-resolves DNS and follows redirects and browser navigation, so:
 
-- DSH 的预检是 **best-effort**，不是连接级 SSRF 防护；
-- 自托管 Reader 必须限制网络出口；
-- 不能把 Reader 和敏感内网服务、云元数据、Docker socket 放在同一信任域。
+- DSH's pre-check is **best-effort**, not connection-level SSRF protection;
+- A self-hosted Reader must restrict network egress;
+- Do not put the Reader in the same trust domain as sensitive intranet services, cloud metadata, or the Docker socket.
 
-### 6.1 最低要求
+### 6.1 Minimum requirements
 
-- 只绑定 `127.0.0.1`，公网访问必须经过 Nginx/Caddy + TLS + Bearer；
-- 不要把 `3000` 映射到 `0.0.0.0`；
-- 不要让 Reader 容器使用 `--network host`；
-- 不要挂载 `/var/run/docker.sock`；
-- 不要给容器 `--privileged`；
-- 不要在同一台机器上放置云厂商凭据、内部管理面板、数据库等敏感服务；
-- 容器以非 root 的 `jina` 用户运行（官方 Dockerfile 已设置），不要强行改回 root。
+- Bind only `127.0.0.1`; public access must go through Nginx/Caddy + TLS + Bearer;
+- Do not map `3000` to `0.0.0.0`;
+- Do not run the Reader container with `--network host`;
+- Do not mount `/var/run/docker.sock`;
+- Do not give the container `--privileged`;
+- Do not place cloud credentials, internal admin panels, databases, or other sensitive services on the same machine;
+- The container runs as the non-root `jina` user (already set by the official Dockerfile); do not force it back to root.
 
-### 6.2 限制出口
+### 6.2 Restrict egress
 
-Reader 需要访问公网，所以不能用 Docker 的 `internal` 网络把它完全断网。正确做法是在**宿主机防火墙/云安全组/网络策略**上限制 Reader 容器网段：
+The Reader needs public internet access, so you cannot fully disconnect it with Docker's `internal` network. The right approach is to restrict the Reader container subnet on the **host firewall/cloud security group/network policy**:
 
-至少拒绝：
+At minimum deny:
 
 - `127.0.0.0/8`
 - `10.0.0.0/8`
 - `172.16.0.0/12`
 - `192.168.0.0/16`
-- `169.254.0.0/16`（包括云元数据 `169.254.169.254`）
-- `::1/128`、`fc00::/7`、`fe80::/10`
+- `169.254.0.0/16` (including cloud metadata `169.254.169.254`)
+- `::1/128`, `fc00::/7`, `fe80::/10`
 
-示意（**不要直接复制，先按 `docker network inspect` 确认网段**）：
+Illustrative (**do not copy directly; confirm the subnet with `docker network inspect` first**):
 
 ```bash
-# 查看 Reader 容器所在网络和子网
+# Show the Reader container network and subnet
 docker network inspect jina-reader_default \
   --format '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
 
-# 假设 Reader 网段是 172.20.0.0/16
-# 更推荐在云安全组/主机 nftables 里统一做，而不是在运行中的容器里改
+# Assume the Reader subnet is 172.20.0.0/16
+# Prefer doing this centrally in cloud security groups / host nftables, not inside a running container
 sudo iptables -I DOCKER-USER -s 172.20.0.0/16 -d 10.0.0.0/8 -j REJECT
 sudo iptables -I DOCKER-USER -s 172.20.0.0/16 -d 172.16.0.0/12 -j REJECT
 sudo iptables -I DOCKER-USER -s 172.20.0.0/16 -d 192.168.0.0/16 -j REJECT
 sudo iptables -I DOCKER-USER -s 172.20.0.0/16 -d 169.254.0.0/16 -j REJECT
 ```
 
-在云主机上还要通过安全组/网络 ACL 阻断元数据服务；不要只依赖容器内配置。
+On cloud hosts, also block the metadata service through security groups/network ACLs; do not rely only on container config.
 
-### 6.3 反向代理加 Bearer
+### 6.3 Add Bearer to the reverse proxy
 
-DSH 的 Jina adapter 只发送 **`Authorization: Bearer <JINA_API_KEY>`**，不发送 Basic Auth。因此自建 Reader 如果要远程访问，应使用 Bearer 网关，而不是 Nginx `auth_basic`。
+The DSH Jina adapter sends only **`Authorization: Bearer <JINA_API_KEY>`**, not Basic Auth. So a self-hosted Reader that needs remote access should use a Bearer gateway, not Nginx `auth_basic`.
 
-先生成一个长随机 token：
+First generate a long random token:
 
 ```bash
 openssl rand -hex 32
 ```
 
-把 token 保存到 DSH 的 `JINA_API_KEY`，并写进 Nginx 的 `map`（只放在权限 600 的配置文件里）。
+Save the token as DSH `JINA_API_KEY` and write it into the Nginx `map` (only in a config file with mode 600).
 
-`/etc/nginx/conf.d/jina-reader-auth.conf`：
+`/etc/nginx/conf.d/jina-reader-auth.conf`:
 
 ```nginx
 map $http_authorization $reader_ok {
@@ -526,7 +526,7 @@ map $http_authorization $reader_ok {
 limit_req_zone $binary_remote_addr zone=reader_limit:10m rate=2r/s;
 ```
 
-`/etc/nginx/sites-available/jina-reader.conf`：
+`/etc/nginx/sites-available/jina-reader.conf`:
 
 ```nginx
 server {
@@ -535,7 +535,7 @@ server {
     server_name reader.example.com;
 
     location / {
-        # 只放在 location / 里；放 server 层会挡住 certbot 的 HTTP-01 挑战
+        # Put only inside location /; putting it at server level blocks certbot's HTTP-01 challenge
         if ($reader_ok = 0) {
             return 401;
         }
@@ -558,7 +558,7 @@ server {
 }
 ```
 
-启用并申请证书：
+Enable and obtain a certificate:
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/jina-reader.conf /etc/nginx/sites-enabled/jina-reader.conf
@@ -568,41 +568,41 @@ sudo apt-get install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d reader.example.com
 ```
 
-验证：
+Verify:
 
 ```bash
-# 无 token，应 401
+# No token: should be 401
 curl -i 'https://reader.example.com/https://example.com/' | head
 
-# 带 token，应 200
+# With token: should be 200
 curl -fsS -H 'Authorization: Bearer REPLACE_WITH_LONG_RANDOM_TOKEN' \
   'https://reader.example.com/https://example.com/' | head
 ```
 
-然后在 DSH：
+Then in DSH:
 
-- Endpoint：`https://reader.example.com/`
-- API key：与 Nginx 里一致的 token
+- Endpoint: `https://reader.example.com/`
+- API key: the same token as in Nginx
 
-> 不要把 token 写进 Git、公开 compose 文件或聊天记录。Nginx 配置含 token 时，`chmod 600`，并定期轮换。
+> Do not write the token into Git, public compose files, or chat logs. When the Nginx config contains a token, `chmod 600` it and rotate it regularly.
 
-### 6.4 不需要公网时
+### 6.4 When you do not need public access
 
-- 只在本机：保持 `127.0.0.1:3000`，不加反代；
-- 远程办公：SSH 隧道 `ssh -L 3000:127.0.0.1:3000 user@server`；
-- 团队：Tailscale / WireGuard 内网访问，公网不开放 3000。
+- Local only: keep `127.0.0.1:3000` and no reverse proxy;
+- Remote work: SSH tunnel `ssh -L 3000:127.0.0.1:3000 user@server`;
+- Team: Tailscale / WireGuard intranet access; do not expose 3000 publicly.
 
-### 6.5 其他风险
+### 6.5 Other risks
 
-- **X-Proxy-Url / X-Proxy**：可以让 Reader 走你指定的代理；如果攻击者能控制这个头，就能借 Reader 访问代理后面的网络。不要把 Reader 开放给不可信用户。
-- **缓存**：S3 缓存会保留目标页面内容；设置生命周期、访问控制和加密。
-- **日志**：Reader/反代日志可能包含完整目标 URL（含查询参数）；按隐私要求脱敏/缩短保留。
-- **供应链**：`oss` 是可变 tag；生产建议固定 digest。
-- **法律/条款**：Reader 不绕过付费墙；抓取仍受目标站点条款和当地法律约束。
+- **X-Proxy-Url / X-Proxy**: lets the Reader use a proxy you specify; if an attacker controls this header, they can use the Reader to reach networks behind the proxy. Do not open the Reader to untrusted users.
+- **Cache**: S3 cache retains target page content; set lifecycle, access control, and encryption.
+- **Logs**: Reader/reverse-proxy logs may contain full target URLs (including query parameters); redact/shorten retention per privacy requirements.
+- **Supply chain**: `oss` is a mutable tag; pin a digest in production.
+- **Law/terms**: the Reader does not bypass paywalls; fetching remains subject to target site terms and local law.
 
-## 7. 日常运维
+## 7. Day-to-day operations
 
-### 7.1 状态和日志
+### 7.1 Status and logs
 
 ```bash
 cd /opt/jina-reader
@@ -611,11 +611,11 @@ docker compose logs --tail=100 reader
 docker stats --no-stream jina-reader
 ```
 
-### 7.2 缓存（可选）
+### 7.2 Cache (optional)
 
-默认无状态；需要跨请求缓存时，用官方 S3 兼容变量（见 4.7）。如果要接本地 MinIO，可单独起一个 MinIO 服务，把 `GCP_STORAGE_ENDPOINT` 指向它，并创建 bucket。缓存不是 DSH 正常工作的前提；先用无缓存模式跑通，再考虑缓存。
+Stateless by default; for cross-request caching, use the official S3-compatible variables (see 4.7). To connect a local MinIO, start a separate MinIO service, point `GCP_STORAGE_ENDPOINT` at it, and create a bucket. Cache is not required for DSH to work; get the uncached mode working first, then consider cache.
 
-### 7.3 更新
+### 7.3 Update
 
 ```bash
 cd /opt/jina-reader
@@ -624,28 +624,28 @@ docker compose up -d
 docker compose ps
 ```
 
-升级前记录当前镜像 digest，方便回滚：
+Record the current image digest before upgrading so you can roll back:
 
 ```bash
 docker inspect ghcr.io/jina-ai/reader:oss \
   --format '{{index .RepoDigests 0}}'
 ```
 
-生产建议固定 digest：
+Pin the digest in production:
 
 ```yaml
 image: ghcr.io/jina-ai/reader@sha256:REPLACE_WITH_DIGEST
 ```
 
-固定 tag 也能减少意外，但 `oss` 仍是可变标签；digest 才是不可变引用。
+Pinning a tag also reduces surprises, but `oss` is still a mutable tag; a digest is the immutable reference.
 
-### 7.4 备份
+### 7.4 Backup
 
-Reader 默认没有持久化数据；需要备份的是：
+The Reader has no persistent data by default; what needs backing up is:
 
-- `compose.yaml`；
-- `.env` / Nginx 配置（含 Token 的要加密/限权）；
-- 如果你自己加了缓存 bucket，备份 bucket 策略而不是容器。
+- `compose.yaml`;
+- `.env` / Nginx config (encrypt/restrict permissions if it contains tokens);
+- If you added a cache bucket yourself, back up the bucket policy, not the container.
 
 ```bash
 sudo mkdir -p /var/backups/jina-reader
@@ -653,7 +653,7 @@ tar czf "/var/backups/jina-reader/jina-reader-$(date +%F).tgz" \
   -C /opt/jina-reader compose.yaml
 ```
 
-### 7.5 卸载
+### 7.5 Uninstall
 
 ```bash
 cd /opt/jina-reader
@@ -661,40 +661,40 @@ docker compose down
 docker image rm ghcr.io/jina-ai/reader:oss
 ```
 
-默认没有命名卷；如果你加过缓存或本地存储，先确认数据位置再删除。
+There are no named volumes by default; if you added cache or local storage, confirm the data location before deleting.
 
-## 8. 故障排查
+## 8. Troubleshooting
 
-### 8.1 `curl` 无响应 / 连接重置
+### 8.1 `curl` no response / connection reset
 
-**最常见原因**：把容器 `8080`（h2c）映射给普通 HTTP/1.1 客户端。
+**Most common cause**: mapping container `8080` (h2c) to a plain HTTP/1.1 client.
 
 ```bash
-# 正确：映射 8081
+# Correct: map 8081
 docker run --rm -p 3000:8081 ghcr.io/jina-ai/reader:oss
 ```
 
-如果你确实要用 `8080`：
+If you really want to use `8080`:
 
 ```bash
 curl --http2-prior-knowledge 'http://127.0.0.1:8080/https://example.com/'
 ```
 
-Nginx 反代请用 `8081`，不要用 h2c 端口。
+For Nginx reverse proxy use `8081`, not the h2c port.
 
-### 8.2 容器启动即退出
+### 8.2 Container exits immediately on start
 
 ```bash
 docker compose logs --tail=200 reader
 docker inspect jina-reader --format '{{.State.ExitCode}}'
 ```
 
-常见原因：
+Common causes:
 
-- 镜像拉取失败/架构不匹配；
-- 端口被占用；
-- 内存/共享内存太小；
-- 宿主机缺少 Chrome 需要的内核能力（极少见，优先用官方镜像而不是自己构建）。
+- Image pull failure / architecture mismatch;
+- Port already in use;
+- Memory/shared memory too small;
+- Host lacks kernel capabilities Chrome needs (very rare; prefer the official image over self-building).
 
 ### 8.3 502 Bad Gateway
 
@@ -704,14 +704,14 @@ docker compose ps
 docker compose logs --tail=100 reader
 ```
 
-检查 Nginx 的 `proxy_pass` 是不是 `127.0.0.1:3000`，以及 Reader 是否监听 `8081`。
+Check whether Nginx `proxy_pass` is `127.0.0.1:3000` and whether the Reader listens on `8081`.
 
 ### 8.4 401 / 403
 
-- **401**：Nginx Bearer 不匹配，或托管 Jina API key 无效；
-- **403**：目标站点拒绝 Reader（反爬、地区限制、付费墙），或托管 Jina 权限/额度问题。
+- **401**: Nginx Bearer mismatch, or invalid hosted Jina API key;
+- **403**: target site rejects the Reader (anti-bot, region restriction, paywall), or hosted Jina permission/quota issue.
 
-用本地 Reader 直连测试，把“Reader 自身”和“目标站点”分开：
+Test the local Reader directly to separate "the Reader itself" from "the target site":
 
 ```bash
 curl -i -X POST 'http://127.0.0.1:3000/' \
@@ -719,15 +719,15 @@ curl -i -X POST 'http://127.0.0.1:3000/' \
   --data-urlencode 'url=https://example.com/'
 ```
 
-如果本地直连 200，经过 Nginx 才 401，问题在反代 token；如果本地直连也 403，问题在目标站点/出口 IP。
+If direct local access returns 200 but through Nginx returns 401, the problem is the reverse-proxy token; if direct local access also returns 403, the problem is the target site/egress IP.
 
 ### 8.5 429
 
-- 托管 Jina：降低请求频率，配置 API key；免费额度/匿名限流会变；
-- 自建：检查 Nginx `limit_req`，以及是否有其他进程在刷 Reader；
-- 不要通过关闭限流来解决公网滥用。
+- Hosted Jina: lower request frequency, configure an API key; free quota/anonymous limits change;
+- Self-hosted: check Nginx `limit_req` and whether other processes are hammering the Reader;
+- Do not solve public abuse by turning off rate limiting.
 
-### 8.6 超时
+### 8.6 Timeout
 
 ```bash
 time curl -fsS -X POST 'http://127.0.0.1:3000/' \
@@ -738,104 +738,104 @@ time curl -fsS -X POST 'http://127.0.0.1:3000/' \
   | jq -r '.data.content | length'
 ```
 
-如果 60 秒仍失败：
+If 60 seconds still fails:
 
-- 目标页可能非常重/被墙；
-- Chrome 内存不足；
-- `X-Wait-For-Selector` 等了一个永远不出现的元素；
-- 目标站点对数据中心 IP 做了限制。
+- The target page may be very heavy/blocked;
+- Chrome memory is insufficient;
+- `X-Wait-For-Selector` waited for an element that never appears;
+- The target site restricts data-center IPs.
 
-DSH 侧还要看 `tool-web.fetchTimeoutMs` 是否大于 Reader 超时。
+On the DSH side, also check whether `tool-web.fetchTimeoutMs` is greater than the Reader timeout.
 
-### 8.7 OOM / Chrome 崩溃
+### 8.7 OOM / Chrome crash
 
 ```bash
 docker stats --no-stream jina-reader
 docker inspect jina-reader --format '{{.HostConfig.ShmSize}}'
 ```
 
-处理：
+Handling:
 
-- `shm_size: "1gb"`（或 `--shm-size=1g`）；
-- 提高 `mem_limit`；
-- 降低并发/批量抓取；
-- 不要同时跑大量 PDF/Office 转换；
-- 看 `docker logs` 是否有 `Page crashed`、`Target closed`。
+- `shm_size: "1gb"` (or `--shm-size=1g`);
+- Raise `mem_limit`;
+- Reduce concurrency/batch fetching;
+- Do not run many PDF/Office conversions at once;
+- Check `docker logs` for `Page crashed` or `Target closed`.
 
-### 8.8 PDF / Office 解析失败
+### 8.8 PDF / Office parsing failure
 
-- 确认镜像是最新 `oss`；官方镜像包含 LibreOffice/PDF.js；
-- 扫描版 PDF 可能没有文本层，需要 OCR，而 Reader 不是 OCR 服务；
-- 文件受登录/付费墙保护时，Reader 也拿不到；
-- 大文件需要更多内存和时间。
+- Confirm the image is the latest `oss`; the official image includes LibreOffice/PDF.js;
+- Scanned PDFs may have no text layer and need OCR; the Reader is not an OCR service;
+- Files protected by login/paywall cannot be fetched by the Reader either;
+- Large files need more memory and time.
 
-### 8.9 DSH 错误码对照
+### 8.9 DSH error code reference
 
-| 错误码 | 含义 | 优先检查 |
+| Error code | Meaning | Check first |
 |---|---|---|
-| `JINA_AUTH` | 401/403 | API key、Nginx Bearer、托管额度 |
-| `JINA_RATE_LIMIT` | 429 | 降低频率、检查限流 |
-| `JINA_TIMEOUT` | 超时 | Reader 日志、目标站点、DSH 工具超时 |
-| `JINA_NETWORK` | 连不上 Reader | 端口、容器状态、DNS、反代 |
-| `JINA_HTTP` | Reader 返回 5xx/其他 | Reader 日志、镜像版本 |
-| `JINA_BAD_RESPONSE` | 没有当前模式的字段 | `Accept: application/json`、`X-Respond-With`、版本 |
-| `JINA_RESPONSE_TOO_LARGE` | 超过 `maxResponseBytes` | 调大上限或换小页面 |
-| `JINA_TARGET_BLOCKED` | DSH 预检拒绝目标 | 目标不是公网地址；这是预期安全行为 |
-| `JINA_INVALID_TARGET` | 目标 URL 非法 | 只允许 http(s)，不能带凭据 |
+| `JINA_AUTH` | 401/403 | API key, Nginx Bearer, hosted quota |
+| `JINA_RATE_LIMIT` | 429 | Lower frequency, check rate limiting |
+| `JINA_TIMEOUT` | Timeout | Reader logs, target site, DSH tool timeout |
+| `JINA_NETWORK` | Cannot reach Reader | Port, container state, DNS, reverse proxy |
+| `JINA_HTTP` | Reader returns 5xx/other | Reader logs, image version |
+| `JINA_BAD_RESPONSE` | Missing field for the current mode | `Accept: application/json`, `X-Respond-With`, version |
+| `JINA_RESPONSE_TOO_LARGE` | Exceeds `maxResponseBytes` | Raise the cap or use a smaller page |
+| `JINA_TARGET_BLOCKED` | DSH pre-check rejects target | Target is not a public address; expected security behavior |
+| `JINA_INVALID_TARGET` | Invalid target URL | Only http(s) allowed, no credentials |
 
-注意：`JINA_TARGET_BLOCKED` 是 DSH 在发出前拒绝，不是 Reader 返回；不要试图绕过。
+Note: `JINA_TARGET_BLOCKED` is DSH rejecting before sending, not a Reader response; do not try to bypass it.
 
-### 8.10 中文乱码 / 字体缺失
+### 8.10 CJK garbled text / missing fonts
 
-官方镜像包含 CJK 字体；如果自建镜像或自己构建，可能缺字体。优先使用官方 `ghcr.io/jina-ai/reader:oss`，不要为了“减小镜像”删字体和 LibreOffice。
+The official image includes CJK fonts; a self-built image may lack fonts. Prefer the official `ghcr.io/jina-ai/reader:oss`; do not delete fonts and LibreOffice just to "shrink the image".
 
-### 8.11 TLS / 证书错误
+### 8.11 TLS / certificate errors
 
-- 远程 endpoint 必须是 HTTPS；
-- 证书链要完整（Nginx 用 `fullchain.pem`）；
-- 系统时间要正确；
-- 自签名证书不会被 DSH 信任；用 Let's Encrypt 或私有 CA 并正确配置信任。
+- Remote endpoints must be HTTPS;
+- The certificate chain must be complete (Nginx uses `fullchain.pem`);
+- System time must be correct;
+- Self-signed certificates are not trusted by DSH; use Let's Encrypt or a private CA with properly configured trust.
 
-## 9. 安全与合规清单
+## 9. Security and compliance checklist
 
-- [ ] Reader 只绑定 `127.0.0.1` 或 VPN 地址；
-- [ ] 公网入口有 TLS + Bearer + 限流；
-- [ ] 没有把 `3000`/`8080` 裸奔到公网；
-- [ ] 容器非 root、无 `--privileged`、无 Docker socket 挂载；
-- [ ] 已限制容器到内网/云元数据的出口；
-- [ ] 没有把 Reader 和敏感服务放在同一信任域；
-- [ ] 缓存桶有访问控制和生命周期；
-- [ ] 日志中的 URL/查询参数按隐私要求处理；
-- [ ] 镜像固定 digest，升级前记录回滚点；
-- [ ] 明确 Reader 不绕过登录、付费墙、验证码；
-- [ ] 托管 Jina 时已向使用者说明目标 URL 会离开本机。
+- [ ] Reader binds only `127.0.0.1` or a VPN address;
+- [ ] Public entry has TLS + Bearer + rate limiting;
+- [ ] `3000`/`8080` are not exposed bare to the public internet;
+- [ ] Container is non-root, no `--privileged`, no Docker socket mount;
+- [ ] Container egress to intranet/cloud metadata is restricted;
+- [ ] Reader is not in the same trust domain as sensitive services;
+- [ ] Cache bucket has access control and lifecycle;
+- [ ] URLs/query parameters in logs are handled per privacy requirements;
+- [ ] Image pinned to a digest, rollback point recorded before upgrades;
+- [ ] It is clear the Reader does not bypass logins, paywalls, or CAPTCHAs;
+- [ ] When using hosted Jina, users are told the target URL leaves the local machine.
 
-## 10. 附：官方参考
+## 10. Appendix: official references
 
-- [Jina Reader 仓库](https://github.com/jina-ai/reader)
+- [Jina Reader repository](https://github.com/jina-ai/reader)
 - [Self-host with Docker](https://github.com/jina-ai/reader#self-host-with-docker)
-- [环境变量](https://github.com/jina-ai/reader/blob/main/CONTRIBUTING.md#environment-variables)
-- [请求头源码](https://github.com/jina-ai/reader/blob/main/src/dto/crawler-options.ts)
-- [Reader API 文档](https://r.jina.ai/docs)
-- [GitHub Container Registry 镜像](https://github.com/jina-ai/reader/pkgs/container/reader)
-- [Docker Engine 安装](https://docs.docker.com/engine/install/)
-- 配套教程：[SearXNG Linux Docker 部署与使用](searxng-docker-linux.md)
-- 本项目 Jina 配置：[README · Jina Reader 抓取配置](../README.md#jina-reader-抓取配置)
+- [Environment variables](https://github.com/jina-ai/reader/blob/main/CONTRIBUTING.md#environment-variables)
+- [Request headers source](https://github.com/jina-ai/reader/blob/main/src/dto/crawler-options.ts)
+- [Reader API docs](https://r.jina.ai/docs)
+- [GitHub Container Registry image](https://github.com/jina-ai/reader/pkgs/container/reader)
+- [Docker Engine installation](https://docs.docker.com/engine/install/)
+- Companion guide: [SearXNG Linux Docker deployment and usage](searxng-docker-linux.md)
+- Project Jina config: [README - Jina Reader fetch settings](../README.md#jina-reader-fetch-settings)
 
-## 11. 本文没有替你验证的事
+## 11. What this guide did not verify for you
 
-- 没有在本机启动 Docker 容器；
-- 没有验证你的目标站点是否反爬、是否需要登录；
-- 没有验证云厂商元数据/内网出口规则是否真的生效；
-- 没有验证托管 Jina 的当前免费额度；
-- 没有验证你的 Nginx 证书、DNS 和防火墙；
-- 没有验证 `oss` 镜像与你使用的 DSH 版本在所有边缘情况下的兼容性。
+- It did not start Docker containers locally;
+- It did not verify whether your target sites have anti-bot protection or require login;
+- It did not verify whether cloud metadata/intranet egress rules really work;
+- It did not verify the current hosted Jina free quota;
+- It did not verify your Nginx certificates, DNS, and firewall;
+- It did not verify `oss` image compatibility with your DSH version in all edge cases.
 
-上线前请至少完成：
+Before going live, at least complete:
 
-1. 本地 `example.com` GET/POST 通过；
-2. DSH 设置页 **测试** 通过；
-3. 一次真实 `web_fetch` 和一次 `web_research` 通过；
-4. 无 Token 访问返回 401、带 Token 返回 200；
-5. 从容器内访问内网/元数据地址被阻断（或至少在独立网络里验证过）；
-6. 重启宿主机后容器能自动恢复。
+1. Local `example.com` GET/POST passes;
+2. DSH settings page **Test** passes;
+3. One real `web_fetch` and one `web_research` pass;
+4. Access without token returns 401 and with token returns 200;
+5. Access from inside the container to intranet/metadata addresses is blocked (or at least verified in an isolated network);
+6. Containers recover automatically after a host reboot.

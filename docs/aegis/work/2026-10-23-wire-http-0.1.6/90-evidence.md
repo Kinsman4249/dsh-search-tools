@@ -17,7 +17,7 @@
 - Slice ID: live
 - Type: integration-test
 - Source: WIRE_LIVE=1 pnpm exec vitest run tests/wire-live.spec.ts
-- Summary: Real Impit worker, plain HTTP absolute-form, HTTP→HTTPS redirect, and full runtime fetched example.com through the egress guard; all pass
+- Summary: Real Impit worker, plain HTTP absolute-form, HTTP->HTTPS redirect, and full runtime fetched example.com through the egress guard; all pass
 - Verifier: vitest
 - Evidence status: evidence-finalized
 

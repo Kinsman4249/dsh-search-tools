@@ -1,72 +1,72 @@
-# dsh-search-tools v0.1.5 实施计划：Jina Reader 激进抓取后端
+# dsh-search-tools v0.1.5 implementation plan: Jina Reader aggressive fetch backend
 
-> 状态：实施完成（2026-10-23；仓库门禁 + 真实 DSH GUI fake Reader 通过；npm 0.1.5 与 GitHub Release v0.1.5 均已发布）
+> Status: implementation complete (2026-10-23; repo gates + real DSH GUI fake Reader passed; npm 0.1.5 and GitHub Release v0.1.5 both published)
 >
-> 基线：`8d37066`（0.1.4 发布后 main，2026-10-23）
+> Baseline: `8d37066` (main after the 0.1.4 release, 2026-10-23)
 >
-> 目标：新增 `jina-reader` fetch adapter，让 DSH 的 `web_fetch` / `web_research` 可使用浏览器渲染、PDF/Office、iframe/Shadow DOM、选择器与自托管 Reader；默认仍为 `readable-http`，稳定 provider id 不变。
+> Goal: add the `jina-reader` fetch adapter so DSH `web_fetch` / `web_research` can use browser rendering, PDF/Office, iframe/Shadow DOM, selectors, and a self-hosted Reader; the default remains `readable-http` and stable provider ids do not change.
 >
-> 非目标：不做本地 Playwright/Chromium，不做 composite fallback，不接 Firecrawl，不新增搜索 adapter，不绕过登录/付费墙/验证码，不改变 DSH 的权限/批准模型。
+> Non-goals: no local Playwright/Chromium, no composite fallback, no Firecrawl, no new search adapter, no login/paywall/CAPTCHA bypass, and no change to the DSH permission/approval model.
 
 ## 1. Goal
 
-安装 0.1.5 后，用户可以在「设置 → 搜索工具 → 抓取」选择 `Jina Reader`，配置 endpoint/API key/浏览器引擎/选择器/隐私项，并用同一个 `web_fetch` / `web_research` 获取由 Reader 渲染后的 Markdown/HTML。非法 endpoint、私有目标、缺失凭据、限流、超时、超大响应都必须返回可区分的稳定错误码；默认 `readable-http` 行为保持兼容。
+After installing 0.1.5, users can select `Jina Reader` under "Settings -> Search Tools -> Fetch", configure endpoint/API key/browser engine/selectors/privacy options, and use the same `web_fetch` / `web_research` to obtain Markdown/HTML rendered by the Reader. Invalid endpoints, private targets, missing credentials, rate limits, timeouts, and oversized responses must return distinguishable stable error codes; the default `readable-http` behavior remains compatible.
 
 ## 2. Architecture And Tech Stack
 
-- 沿用 `FetchAdapter` / `FetchDispatcher` / `ctx.searchTools`，不新增 registry、不新增 provider id。
-- 新增 `src/fetch/adapters/jina-reader/`，adapter 自己负责 endpoint 规范化、目标公网校验、请求、响应映射、probe。
-- Reader 请求使用 `AdapterContext.fetch`，不经过 DSH `HttpFetchProvider`；目标 URL 在发出前做 best-effort 公网 DNS 校验。
-- `ipaddr.js` 作为直接依赖做地址分类；`JINA_API_KEY` 只通过 `ctx.getCredentials()` / 环境变量解析，不写入 YAML。
-- 设置页继续由 manifest 驱动，新增通用 `manifest.notice` 与 `browser`/`pdf` capability；不为 Jina 写页面专用组件。
-- 保持 Host/Client 分层：target/DNS 代码只在 host；schema/manifest 可在 client bundle。
+- Reuse `FetchAdapter` / `FetchDispatcher` / `ctx.searchTools`; no new registry and no new provider id.
+- Add `src/fetch/adapters/jina-reader/`; the adapter owns endpoint normalization, public-target validation, requests, response mapping, and probe.
+- Reader requests use `AdapterContext.fetch`, not the DSH `HttpFetchProvider`; the target URL gets a best-effort public DNS check before sending.
+- `ipaddr.js` is a direct dependency for address classification; `JINA_API_KEY` is resolved only through `ctx.getCredentials()` / environment variables and is never written to YAML.
+- The settings page stays manifest-driven; add generic `manifest.notice` and `browser`/`pdf` capabilities; no Jina-specific page component.
+- Keep the Host/Client split: target/DNS code stays in the host; schema/manifest can live in the client bundle.
 
 ## 3. Baseline / Authority Refs
 
-- `src/core/types.ts:138-169` capability 与 manifest。
-- `src/core/types.ts:193-198` FetchAdapterRuntime。
-- `src/core/dispatchers.ts:157-241` FetchDispatcher 生命周期与校验。
-- `src/fetch/adapters/readable-http/{adapter,manifest,provider,schema}.ts` 现有模式。
-- `src/client/components/AdapterForm.tsx:89-140` manifest 驱动渲染入口。
-- `src/client/settings-utils.ts:31-35` 内置 validator 硬编码。
-- `src/host/routes.ts:99-150` probe/preview 固定 20s/30s；fetch probe 需要与 Jina 默认 25s 对齐。
-- `src/client/locales.ts` 双语 UI 字符串。
-- `README.md:432-441`、`README.en.md` 现有抓取安全承诺必须随新 adapter 修正。
-- `docs/architecture.md`、`docs/design-v0.1.0.md` 扩展点与安全边界。
+- `src/core/types.ts:138-169` capabilities and manifest.
+- `src/core/types.ts:193-198` FetchAdapterRuntime.
+- `src/core/dispatchers.ts:157-241` FetchDispatcher lifecycle and validation.
+- `src/fetch/adapters/readable-http/{adapter,manifest,provider,schema}.ts` existing pattern.
+- `src/client/components/AdapterForm.tsx:89-140` manifest-driven render entry.
+- `src/client/settings-utils.ts:31-35` hardcoded built-in validators.
+- `src/host/routes.ts:99-150` probe/preview fixed at 20s/30s; fetch probe needs to align with the Jina default of 25s.
+- `src/client/locales.ts` bilingual UI strings.
+- `README.md:432-441`, `README.en.md` existing fetch security promises must be corrected for the new adapter.
+- `docs/architecture.md`, `docs/design-v0.1.0.md` extension points and security boundaries.
 
 ## 4. Compatibility Boundary
 
-- `fetch.adapter` 默认仍是 `readable-http`；现有 YAML 不需要迁移。
-- `FetchSection.adapters` 是开放字典；只新增 `jina-reader` 默认对象。
-- 稳定 provider id `dsh-search-tools-fetch` 不变；`web_fetch` schema 不变。
-- 新增 `manifest.notice?` 与 capability 值 `browser`/`pdf` 是向后兼容的可选字段/联合扩展；外部 adapter 不填不受影响。
-- 不删除旧 adapter、不改已有字段语义、不改变 DSH SSRF 对 `readable-http` 的保护。
-- `JINA_API_KEY` 是新增凭据 ref；不会出现在配置快照或日志中。
+- `fetch.adapter` default remains `readable-http`; existing YAML needs no migration.
+- `FetchSection.adapters` is an open dictionary; only a `jina-reader` default object is added.
+- Stable provider id `dsh-search-tools-fetch` is unchanged; the `web_fetch` schema is unchanged.
+- Adding `manifest.notice?` and the `browser`/`pdf` capability values are backward-compatible optional fields/union extensions; external adapters that omit them are unaffected.
+- No old adapter is removed, no existing field semantics change, and DSH SSRF protection for `readable-http` is unchanged.
+- `JINA_API_KEY` is a new credential ref; it never appears in config snapshots or logs.
 
 ## 5. TDD Route
 
 - Mode: `auto`
 - Decision: `strict`
-- Authority: 新增外部服务 adapter、网络/安全边界、host 超时、UI 契约，属于 contract/security 变更；计划批准与用户「完整实施」不单独构成 strict，但 auto 规则对这类风险选择 strict。
-- Test posture: 每个行为先写 focused failing test；先 RED，再实现；最后 `pnpm release` 全量回归。
-- Verification: `pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm pack:check`、fake Jina 合同测试、真实 GUI（本地 mock Jina）、live 401 可解释性、真实 Jina 成功路径如无 key 则明确记录为未覆盖网络证据。
+- Authority: the new external-service adapter, network/security boundary, host timeout, and UI contract are contract/security changes; plan approval and the user's "full implementation" do not alone make it strict, but the auto rule chooses strict for this risk class.
+- Test posture: write a focused failing test first for each behavior; RED first, then implement; finish with a full `pnpm release` regression.
+- Verification: `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm pack:check`, fake Jina contract tests, real GUI (local mock Jina), live 401 explainability, and the real Jina success path recorded explicitly as uncovered network evidence when no key exists.
 
 ## 6. Change Necessity
 
-- User-visible need: 现有 `readable-http` 不执行 JS、不能读 PDF/Office、没有选择器/iframe/Shadow DOM，无法满足“更激进更强”的抓取。
-- No-change / docs-config option: 不能；没有第二个 fetch adapter 时配置项无处落地，`web_fetch` 仍只有静态 HTTP。
-- Why code change: 需要新 adapter 的请求/响应/安全/UI/host 超时链路，只有 manifest 或文档不会产生抓取能力。
-- Minimum change boundary: 新 adapter 目录 + `index.ts` 注册 + `types.ts` 两个可选扩展 + `AdapterForm` notice + `settings-utils` validator + `routes.ts` fetch 超时 + defaults/版本/文档/测试。
+- User-visible need: the existing `readable-http` does not execute JS, cannot read PDF/Office, and has no selectors/iframe/Shadow DOM, so it cannot satisfy "more aggressive and stronger" fetching.
+- No-change / docs-config option: no; without a second fetch adapter the config options have nowhere to land, and `web_fetch` still only has static HTTP.
+- Why code change: the new adapter needs request/response/security/UI/host-timeout wiring; manifest or docs alone do not produce fetch capability.
+- Minimum change boundary: new adapter directory + `index.ts` registration + two optional extensions in `types.ts` + `AdapterForm` notice + `settings-utils` validator + `routes.ts` fetch timeout + defaults/version/docs/tests.
 - Decision: code-change.
 
 ## 7. Ripple Signal Triage
 
-- Canonical owner: `FetchDispatcher` 仍是 fetch provider 唯一 owner；`SearchToolsService` 仍是 adapter registry 唯一 owner。
-- Consumers: `web_fetch`、`web_research`、设置页 `/adapters` `/probe` `/fetch-preview`、`/status` credentials。
-- Contract: `FetchResult` 形状不变；Jina Markdown 映射为 `body.kind='text'`，HTML 模式为 `'html'`。
-- Fallback: 不新增自动回退；Jina 失败返回错误，由调用方重试/切换 adapter。避免隐藏远程故障。
-- Retirement: 不删除 `readable-http`；它是默认和本地安全 HTTP 路径。Jina 是显式 opt-in。
-- Risk: 目标 URL 交给 Reader；hosted Jina 有数据出境/缓存，自托管才本地。manifest notice + README + SECURITY 明确。
+- Canonical owner: `FetchDispatcher` remains the sole owner of the fetch provider; `SearchToolsService` remains the sole owner of the adapter registry.
+- Consumers: `web_fetch`, `web_research`, the settings page `/adapters` `/probe` `/fetch-preview`, and `/status` credentials.
+- Contract: the `FetchResult` shape is unchanged; Jina Markdown maps to `body.kind='text'` and HTML mode maps to `'html'`.
+- Fallback: no new automatic fallback; a Jina failure returns an error and the caller retries/switches adapters. Avoid hiding remote failures.
+- Retirement: do not remove `readable-http`; it is the default and the local safe-HTTP path. Jina is an explicit opt-in.
+- Risk: the target URL is handed to the Reader; hosted Jina has data egress/caching, while self-hosting stays local. Manifest notice + README + SECURITY make this explicit.
 
 ## 8. Complexity Budget
 
@@ -79,7 +79,7 @@
 
 ## 9. Tasks
 
-### Task 1 — Contract and schema (RED → GREEN)
+### Task 1 - Contract and schema (RED -> GREEN)
 
 Files:
 - `src/core/types.ts`
@@ -96,7 +96,7 @@ Steps:
 
 Acceptance: invalid remote `http://` endpoint is blocked; loopback `http://127.0.0.1:3000` allowed; selector newline rejected; defaults `timeoutMs=25000`, `engine=auto`, `responseMode=markdown`; manifest exposes browser/pdf/probe.
 
-### Task 2 — Public-target and endpoint safety (RED → GREEN)
+### Task 2 - Public-target and endpoint safety (RED -> GREEN)
 
 Files:
 - `src/fetch/adapters/jina-reader/target.ts`
@@ -110,7 +110,7 @@ Steps:
 
 Acceptance: no Jina request is made for a private target; error code `JINA_TARGET_BLOCKED`; public target returns normalized URL.
 
-### Task 3 — Reader runtime (RED → GREEN)
+### Task 3 - Reader runtime (RED -> GREEN)
 
 Files:
 - `src/fetch/adapters/jina-reader/provider.ts`
@@ -132,7 +132,7 @@ Steps:
 
 Acceptance: one fake request can prove every header/body mapping; 401 maps `JINA_AUTH`; 429 maps `JINA_RATE_LIMIT` with bounded retry hint; a Reader-supplied `data.warning` target 404 returns `statusCode=404`; HTML/text modes read their own fields; content > `maxBodyChars` sets `truncated`; wrong JSON/missing mode field maps `JINA_BAD_RESPONSE`; private target never calls fetch.
 
-### Task 4 — Registration and defaults (RED → GREEN)
+### Task 4 - Registration and defaults (RED -> GREEN)
 
 Files:
 - `src/index.ts`
@@ -149,7 +149,7 @@ Steps:
 
 Acceptance: `ctx.searchTools.getFetchAdapter('jina-reader')` exists; `/adapters` contains it; `DEFAULT_STORED_CONFIG.fetch.adapter === 'readable-http'`.
 
-### Task 5 — Settings page (RED → GREEN)
+### Task 5 - Settings page (RED -> GREEN)
 
 Files:
 - `src/client/settings-utils.ts`
@@ -165,7 +165,7 @@ Steps:
 
 Acceptance: notice is programmatically visible; selecting Jina uses manifest defaults; invalid draft disables Save; secret never enters form mutation.
 
-### Task 6 — Host route timeout (RED → GREEN)
+### Task 6 - Host route timeout (RED -> GREEN)
 
 Files:
 - `src/host/routes.ts`
@@ -173,14 +173,14 @@ Files:
 - `tests/fetch-timeouts.spec.ts`
 
 Steps:
-1. Add failing helper tests: default preview 30s; Jina 25s → 30s; 60s → 65s; 180s → 185s; fetch probe 30s base; cap 190s; malformed config fallback.
+1. Add failing helper tests: default preview 30s; Jina 25s -> 30s; 60s -> 65s; 180s -> 185s; fetch probe 30s base; cap 190s; malformed config fallback.
 2. Add failing fetch-preview test that captures a timeout-bearing signal? Use exported `fetchRouteTimeoutMs` helper for direct proof and route test for wiring.
 3. Implement helper and use for fetch probe/preview; leave search route at 20s/30s.
 4. Verify tests.
 
 Acceptance: Jina 60s draft preview no longer dies at 30s; `web_fetch` 30s tool limit remains documented and unchanged.
 
-### Task 7 — Version and docs
+### Task 7 - Version and docs
 
 Files:
 - `package.json`
@@ -200,13 +200,13 @@ Files:
 Steps:
 1. Update version/UA to `0.1.5`.
 2. Document Jina config, self-hosting, API key, data egress/cache, 30s DSH tool limit, errors, default unchanged.
-3. Fix all statements that “抓取全部复用 DSH 安全 HTTP/不执行 JS” to be adapter-scoped.
+3. Fix all statements that "all fetching reuses DSH safe HTTP / does not execute JS" to be adapter-scoped.
 4. Add 0.1.5 release checklist and verification placeholder/actual evidence.
 5. Update architecture/design appendix.
 
-Acceptance: `rg` finds no unqualified “no JS/安全 HTTP” claim; README default example still readable-http; Jina documented as opt-in.
+Acceptance: `rg` finds no unqualified "no JS / safe HTTP" claim; the README default example still uses readable-http; Jina is documented as opt-in.
 
-### Task 8 — Real GUI and release gate
+### Task 8 - Real GUI and release gate
 
 Steps:
 1. Build/pack local 0.1.5.
@@ -228,7 +228,7 @@ Acceptance: fake Jina succeeds end-to-end through real DSH; code gate green; no 
 - `git diff --check`
 - real DSH GUI with fake Jina endpoint
 - live `r.jina.ai` 401 mapping (anonymous) and, if credentials/self-host available, real 200
-- `rg` claim audit for old global “no JS/DSH safe HTTP” language
+- `rg` claim audit for old global "no JS/DSH safe HTTP" language
 
 ## 11. Risks
 

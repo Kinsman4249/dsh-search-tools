@@ -13,9 +13,9 @@ credential semantics are unchanged.
 
 | Check | Result |
 |---|---|
-| Tag | `v0.1.3` → `0e241d6` |
-| Release workflow | [run 39896837283](https://github.com/ThzxxArt/dsh-search-tools/actions/runs/39896837283) — success |
-| GitHub Release | [v0.1.3](https://github.com/ThzxxArt/dsh-search-tools/releases/tag/v0.1.3) — published, not draft/prerelease |
+| Tag | `v0.1.3` -> `0e241d6` |
+| Release workflow | [run 39896837283](https://github.com/ThzxxArt/dsh-search-tools/actions/runs/39896837283) - success |
+| GitHub Release | [v0.1.3](https://github.com/ThzxxArt/dsh-search-tools/releases/tag/v0.1.3) - published, not draft/prerelease |
 | npm | `dsh-search-tools@0.1.3`, `latest` |
 | npm publish time | `2026-10-23T03:40:49.353Z` |
 | Tarball | 219,425 bytes |
@@ -112,7 +112,7 @@ tarball, and attaches that exact file to the GitHub release.
 ## Post-publish smoke test
 
 1. `npm view dsh-search-tools@0.1.3 version dist.tarball` returns the release.
-2. Install in a fresh DSH profile and open **Settings → Search Tools**.
+2. Install in a fresh DSH profile and open **Settings -> Search Tools**.
 3. Confirm **Diagnostics** reports version `0.1.3`.
 4. Run a search test, open a Fetch reader, and make one `web_research` call.
 5. Confirm the README screenshots load from `docs/assets/`.

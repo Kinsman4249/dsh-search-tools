@@ -19,7 +19,7 @@ Messages-compatible model for the research timeout path.
 |---|---|
 | Version / tabs | Diagnostics `v0.1.4`; all five tabs render |
 | Fetch chip | `Fetch: available` |
-| Diagnostics | `Fetch: available · Research: registered` |
+| Diagnostics | `Fetch: available - Research: registered` |
 | Fetch probe | `/probe` returns `ok:true`, HTTP 200, `contentType:html`, `readable:false` for the short example.com page, 134ms |
 | Numeric validation | Pages=4 shows field errors, `aria-invalid=true`, Save disabled |
 | Prompt copy | Clipboard receives the model-facing prompt; button becomes Copied |
@@ -27,7 +27,7 @@ Messages-compatible model for the research timeout path.
 | Cache TTL 0 | Real GUI set TTL to 0; the same query twice produced exactly two mock requests; restored afterwards |
 | Search result | `Test passed`, source link, title/snippet |
 | Fetch preview | HTTP 200, `html`, 577 chars, reader and copy controls |
-| Host validation | Draft `pages=4` returns `ok:false`, `SEARCH_CONFIG_INVALID`, message `pages: Pages不能大于 3` |
+| Host validation | Draft `pages=4` returns `ok:false`, `SEARCH_CONFIG_INVALID`, message `pages: Pages cannot be greater than 3` |
 | Draft result cap | Preview with draft `maxResults: 17` returns exactly 17 sources and `truncated:true` |
 | Format fallback | UI shows `Format fallback result`; mock log has JSON (403) then HTML request |
 | Research timeout | Real DSH + scripted Messages provider, `timeoutMs=5000`: `tool/result` is `Error: tool call timed out after 5000ms`, error `TOOL_TIMEOUT` |
@@ -114,7 +114,7 @@ Use a real DSH settings modal, not a standalone React harness.
   states remain distinguishable; Fetch chip uses `fetch.available`; Diagnostics
   shows `research.registered`.
 - Runtime checks: a real search request carries the configured UA and
-  accept-language; an auto JSON→HTML fallback and a fetch `/probe` are exercised;
+  accept-language; an auto JSON->HTML fallback and a fetch `/probe` are exercised;
   a short research timeout returns an error instead of hanging; cache TTL 0
   performs two requests.
 
@@ -158,7 +158,7 @@ tarball, and attaches that exact file to the GitHub release.
 ## Post-publish smoke test
 
 1. `npm view dsh-search-tools@0.1.4 version dist.tarball` returns the release.
-2. Install in a fresh DSH profile and open **Settings → Search Tools**.
+2. Install in a fresh DSH profile and open **Settings -> Search Tools**.
 3. Confirm **Diagnostics** reports version `0.1.4`, `fetch.available`, and
    `research.registered`.
 4. Run a search test, open a Fetch reader, and make one `web_research` call.

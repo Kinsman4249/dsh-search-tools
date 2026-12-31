@@ -58,8 +58,8 @@ therefore matches the npm artifact byte for byte.
 1. `npm view dsh-search-tools@0.1.1 version dist.tarball` returns the release.
 2. Confirm the npm package page shows the Chinese README and links to
    `README.en.md`.
-3. Install in a fresh DSH profile through **Plugins → Add plugin**, enable it,
-   and open **Settings → Search Tools**.
+3. Install in a fresh DSH profile through **Plugins -> Add plugin**, enable it,
+   and open **Settings -> Search Tools**.
 4. Confirm **Advanced** reports version `0.1.1`.
 5. Run a search test and one `web_research` call to confirm no regression.
 

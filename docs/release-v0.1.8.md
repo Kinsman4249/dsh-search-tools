@@ -1,4 +1,4 @@
-# Release v0.1.8 — Local Direct regression review
+# Release v0.1.8 - Local Direct regression review
 
 ## What ships
 
@@ -70,7 +70,7 @@ Expected gate:
 - `SEARCH_LIVE=1`: real worker queries both fixed engines, runtime fuses
   results, probe reports engines, and `web_research` consumes local search.
 - `WIRE_LIVE=1`: existing wire-http live tests remain green.
-- CI matrix: Ubuntu + Windows × Node 22/24 all green before npm publish.
+- CI matrix: Ubuntu + Windows x Node 22/24 all green before npm publish.
 - GUI: Local Direct checkboxes/notice, no instance field, partial/reachable
   engine probe, real query, save/reload, source count, and no stale probe after
   editing.

@@ -23,9 +23,9 @@ version already exists.
   - stores `JINA_API_KEY` in DSH credentials only;
   - rejects non-HTTP(S), credential-bearing, private/loopback/link-local,
     IPv4-compatible transition, and non-public-DNS targets before sending;
-  - maps 401/403 → `JINA_AUTH`, 429 → `JINA_RATE_LIMIT`, 5xx → `JINA_HTTP`,
-    timeout → `JINA_TIMEOUT`, bad JSON → `JINA_BAD_RESPONSE`, and envelope
-    overflow → `JINA_RESPONSE_TOO_LARGE`; Retry-After hints are capped at one
+  - maps 401/403 -> `JINA_AUTH`, 429 -> `JINA_RATE_LIMIT`, 5xx -> `JINA_HTTP`,
+    timeout -> `JINA_TIMEOUT`, bad JSON -> `JINA_BAD_RESPONSE`, and envelope
+    overflow -> `JINA_RESPONSE_TOO_LARGE`; Retry-After hints are capped at one
     hour.
 - Generic `manifest.notice` and `browser`/`pdf` capabilities; the notice is
   rendered by the existing `AdapterForm`.

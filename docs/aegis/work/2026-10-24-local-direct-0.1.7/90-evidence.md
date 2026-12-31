@@ -1,4 +1,4 @@
-# 0.1.7 Local Direct search — Evidence
+# 0.1.7 Local Direct search - Evidence
 
 Date: 2026-10-24 (Asia/Shanghai)
 
@@ -21,7 +21,7 @@ Date: 2026-10-24 (Asia/Shanghai)
 - Local Direct selected; engine checkboxes visible; no instance field.
 - **Test engines** returned `DuckDuckGo` + `Bing` in ~1050ms.
 - Real search test returned 10 sources in ~913ms.
-- Save: header changed to “Search backend configured”; Overview showed
+- Save: header changed to "Search backend configured"; Overview showed
   **Search sources 2 / 2 sources**.
 - Reload: Local Direct remained selected and configured.
 - Takeover switch ran a passing real search and set the provider; disable
